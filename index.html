@@ -55,6 +55,12 @@
   .card.eaten { background: #ECEAE4; border-color: #ECEAE4; padding-right: 12px; }
   .card.eaten .badge { opacity: .5; }
   .card.eaten .name { color: #4A4740; }
+  .tickbtn { width: 40px; height: 40px; flex-shrink: 0; border: none; border-radius: 20px; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
+  .card.away { background: repeating-linear-gradient(135deg, #E6EBF0, #E6EBF0 8px, #EEF2F5 8px, #EEF2F5 16px); border-color: #D3DBE3; }
+  .card.away .badge { background: #fff; }
+  .card.away .status { color: #3D4B5C; }
+  footer .inner.two { display: flex; gap: 8px; }
+  .awaybtn { width: 56px; flex-shrink: 0; min-height: 48px; border-radius: 14px; border: 1px solid #CFCAC0; background: transparent; display: flex; align-items: center; justify-content: center; }
   .push { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; background: #ECEAE4; color: #4A4740; border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
   .push.amber { background: #FDEBD3; color: #6E2F00; }
   .cookopt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 14px; border-radius: 14px; border: 1px solid #E4E0D8; background: #fff; text-align: left; font: inherit; color: #1C1B19; }
@@ -148,6 +154,7 @@ const PATHS = {
   more: '<circle cx="5.5" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor" stroke="none"/>',
   pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  plane: '<path d="M10.5 13.5L3 11l1.5-1.5 7.5 1L17 5c1-1 2.6-1.3 3.3-.6.7.7.4 2.3-.6 3.3l-5.5 5.5 1 7.5L13.7 22l-2.5-7.5L7 18.5v2.5L5.5 22.5 4 19l-3.5-1.5L2 16h2.5z"/>',
   pot: '<path d="M4 11h16v3a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6v-3zM2 11h2M20 11h2M9 7c0-1.5 1-1.5 1-3M14 7c0-1.5 1-1.5 1-3"/>',
   history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4.5H8M12 7.5V12l3 2"/>',
 };
@@ -208,7 +215,7 @@ function call(action, args) {
   args = args || {};
   if (action !== 'get') {
     if (S.data) { try { optimistic(action, args, S.data); } catch (e) {} }
-    S.sheet = null; S.add = null; S.menu = null; S.confirm = false; S.cook = false; S.edit = null; S.warnOpen = false;
+    S.sheet = null; S.add = null; S.menu = null; S.confirm = false; S.cook = false; S.edit = null; S.away = null; S.warnOpen = false;
     if (action !== 'restore') S.history = false;
   }
   Q.pending++;
@@ -337,7 +344,7 @@ function render() {
   const keepScroll = window.scrollY;
   app.className = '';
   app.innerHTML = (Q.pending > 0 ? '<div class="savebar" role="status" aria-label="Saving"><div></div></div>' : '') +
-    header() + '<main>' + headerRow() + stack() + list() + '</main>' + footer() + sheet() + addSheet() + historySheet() + menuSheet() + editSheet() +
+    header() + '<main>' + headerRow() + stack() + list() + '</main>' + footer() + sheet() + addSheet() + historySheet() + menuSheet() + editSheet() + awaySheet() + loAskSheet() +
     (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
   window.scrollTo(0, keepScroll);
   const field = document.querySelector('[data-autofocus]');
@@ -383,8 +390,12 @@ function stack() {
   return out + '</section>';
 }
 function list() {
+  const seen = {};
   return S.data.days.map((day) => {
-    const slots = day.slots.filter((s) => S.filter === 'ALL' || S.filter === s.type);
+    const slots = day.slots.filter((s) => {
+      if (s.away) { if (seen[s.id]) return false; seen[s.id] = true; return true; } // a trip shows once, as one card
+      return S.filter === 'ALL' || S.filter === s.type;
+    });
     if (!slots.length) return '';
     return '<section class="day"><h2>' + esc(day.title) + ' <span>' + esc(day.sub) + '</span></h2>' + slots.map(card).join('') + '</section>';
   }).join('');
@@ -395,10 +406,14 @@ function card(s) {
     return '<button class="card empty" data-a="fill" ' + ref + ' aria-label="Nothing planned for ' + esc(slotName(s.date, s.type)) + '. Add something">' +
       badge(s.type, true) + '<span class="grow">Nothing planned</span>' + svg('plus', 18, '#4A4740', 2.2) + '</button>';
   }
+  if (s.away) {
+    return '<div class="card away"><span class="badge">' + svg('plane', 20, '#3D4B5C') + '</span><div class="grow"><span class="name">' + esc(s.name) + '</span><span class="status">' + esc(s.range) + '</span></div>' +
+      '<div class="tools"><button data-a="openMenu" data-id="' + s.id + '" aria-label="More for away block">' + svg('more', 18, '#4A4740') + '</button></div></div>';
+  }
   const look = s.kind === 'meal' ? s.type : s.kind;
   if (s.eaten) {
     return '<div class="card eaten">' + badge(look) + '<div class="grow"><span class="name">' + esc(s.name) + '</span><span class="status">Eaten</span></div>' +
-      svg('done', 20, '#4A4740', 2.4) + '</div>';
+      '<button class="tickbtn" data-a="unEat" data-id="' + s.id + '" aria-label="' + esc(s.name) + ' eaten. Unmark">' + svg('done', 20, '#4A4740', 2.4) + '</button></div>';
   }
   let tools = '<button data-a="openMenu" data-id="' + s.id + '" ' + ref + ' aria-label="More for ' + esc(s.name) + '">' + svg('more', 18, '#4A4740') + '</button>';
   if (s.movable) {
@@ -410,7 +425,7 @@ function card(s) {
     '</div><div class="tools">' + tools + '</div></div>';
 }
 function footer() {
-  return '<footer><div class="inner"><button class="bigbtn" data-a="openAdd">' + svg('plus', 16, '#1C1B19', 2.2) + ' Add a meal</button></div></footer>';
+  return '<footer><div class="inner two"><button class="awaybtn" data-a="openAway" aria-label="Going away">' + svg('plane', 20, '#3D4B5C') + '</button><button class="bigbtn" style="flex:1" data-a="openAdd">' + svg('plus', 16, '#1C1B19', 2.2) + ' Add a meal</button></div></footer>';
 }
 
 /* ---------- Postpone / leftovers / move sheet ---------- */
@@ -422,6 +437,11 @@ function sheetSubject() {
     if (!slot) return null;
     return { name: slot.kind === 'meal' ? slot.name : T[slot.kind].name + (slot.name !== T[slot.kind].name ? ': ' + slot.name : ''),
       leftover: slot.leftover, cookedDate: slot.cookedDate, noRisk: slot.kind !== 'meal' };
+  }
+  if (sh.mode === 'planLo') {
+    const slot = findSlot(sh.id);
+    if (!slot) return null;
+    return { name: 'L/O ' + slot.baseName, leftover: true, cookedDate: sh.srcDate };
   }
   if (sh.mode === 'eatenLo') {
     const slot = findSlot(sh.id);
@@ -440,26 +460,34 @@ function findSlot(id) {
   for (const day of S.data.days) for (const s of day.slots) if (s.id === id) return s;
   return null;
 }
-function pickers(pick, closedTypeLock) {
+function key(date, type) { return date + TYPES.indexOf(type); }
+function pickers(pick, minKey) {
   const days = S.data.pickDays.map((p) => {
     const on = p.date === pick.date;
-    return '<button data-a="pickDay" data-v="' + p.date + '" aria-pressed="' + on + '" class="' + (on ? 'on' : '') + '"><span>' + p.wd + '</span><span>' + p.num + '</span></button>';
+    const off = !!minKey && key(p.date, 'DIN') <= minKey;
+    return '<button data-a="pickDay" data-v="' + p.date + '" aria-pressed="' + on + '" class="' + (on ? 'on' : '') + '"' + (off ? ' disabled style="opacity:.35"' : '') + '><span>' + p.wd + '</span><span>' + p.num + '</span></button>';
   }).join('');
   const closed = (S.data.pickDays.find((p) => p.date === pick.date) || { closed: [] }).closed;
   const types = TYPES.map((t) => {
-    const off = closed.indexOf(t) >= 0;
+    const off = closed.indexOf(t) >= 0 || (!!minKey && key(pick.date, t) <= minKey);
     const on = !off && pick.type === t;
     const style = (on ? 'background:' + T[t].ink + ';border-color:' + T[t].ink : 'background:' + T[t].tint) + (off ? ';opacity:.35' : '');
     return '<button class="seg" data-a="pickType" data-v="' + t + '" aria-label="' + T[t].name + '" aria-pressed="' + on + '"' + (off ? ' disabled' : '') + ' style="' + style + '">' + svg(t, 20, on ? '#fff' : T[t].ink, 1.9) + '</button>';
   }).join('');
   return '<div class="days" role="group" aria-label="Day">' + days + '</div><div class="row">' + types + '</div>';
 }
-function validPick(pick) {
+function validPick(pick, minKey) {
   const closed = (S.data.pickDays.find((p) => p.date === pick.date) || { closed: [] }).closed;
-  if (closed.indexOf(pick.type) >= 0) {
-    const open = TYPES.find((t) => closed.indexOf(t) < 0);
+  const ok = (t) => closed.indexOf(t) < 0 && (!minKey || key(pick.date, t) > minKey);
+  if (!ok(pick.type)) {
+    const open = TYPES.find(ok);
     pick.type = open || pick.type;
   }
+}
+/** The first open slot of a type after a given slot key (for "next" after a meal). */
+function nextAfter(type, minKey) {
+  const p = S.data.pickDays.find((x) => x.closed.indexOf(type) < 0 && key(x.date, type) > minKey);
+  return p ? p.date : null;
 }
 /** What a slot choice would push along: the meal already there moves to the next slot of that type. */
 function allSlots() { return S.data.days.reduce((a, day) => a.concat(day.slots), []); }
@@ -488,12 +516,14 @@ function sheet() {
   if (!sh) return '';
   const sub = sheetSubject();
   if (!sub) return '';
-  validPick(sh.pick);
-  const title = sh.mode === 'leftovers' || sh.mode === 'eatenLo' ? 'Leftovers for…' : sh.mode === 'move' ? 'Move to…' : 'Postpone to…';
+  const minKey = sh.mode === 'planLo' ? key(sh.srcDate, sh.srcType) : null;
+  validPick(sh.pick, minKey);
+  const title = sh.mode === 'planLo' ? 'Plan leftovers for…' : sh.mode === 'leftovers' || sh.mode === 'eatenLo' ? 'Leftovers for…' : sh.mode === 'move' ? 'Move to…' : 'Postpone to…';
   const ownId = sh.mode === 'move' ? sh.id : null;
+  const nextOf = (t) => (minKey ? nextAfter(t, minKey) : S.data.next[t]);
   const risks = TYPES.map((t) => {
-    const r = riskFor(sub, S.data.next[t]);
-    const p = pushNext(t, ownId);
+    const r = riskFor(sub, nextOf(t));
+    const p = minKey ? pushFor(nextOf(t), t, ownId) : pushNext(t, ownId);
     return r || (p && p.amber ? p.text : '');
   });
   const matters = risks.some((r) => r) && !risks.every((r) => r);
@@ -508,12 +538,12 @@ function sheet() {
   }
   const risk = riskFor(sub, sh.pick.date);
   const push = pushFor(sh.pick.date, sh.pick.type, ownId);
-  const lo = sh.mode === 'leftovers' || sh.mode === 'eatenLo';
+  const lo = sh.mode === 'leftovers' || sh.mode === 'eatenLo' || sh.mode === 'planLo';
   const verb = lo ? 'Add' : 'Move';
   return '<div class="scrim" data-a="closeSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + title + '">' +
     '<div class="grab" aria-hidden="true"></div><div><h2>' + title + '</h2><p class="meal">' + esc(sub.name) + '</p></div>' + instead +
     '<div class="row" style="align-items:center"><span class="label" style="color:#6B675F;width:38px;flex-shrink:0">Next</span>' + quick + '</div>' +
-    '<div class="divider"><span class="caps">Or pick a day</span>' + pickers(sh.pick) +
+    '<div class="divider"><span class="caps">Or pick a day</span>' + pickers(sh.pick, minKey) +
     (push ? '<span class="push' + (push.amber ? ' amber' : '') + '" role="note">' + esc(push.text) + '</span>' : '') +
     (risk ? '<span class="risk" role="note">' + svg('warn', 13, '#8A3B00', 2.4) + ' ' + esc(risk) + '</span>' : '') +
     '<button class="primarybtn" data-a="confirmPick">' + (risk ? verb + ' anyway' : (lo ? 'Add to ' : 'Move to ') + esc(slotName(sh.pick.date, sh.pick.type))) + '</button></div>' +
@@ -530,6 +560,7 @@ function menuSubject() {
   }
   const s = findSlot(m.id);
   if (!s) return null;
+  if (s.away) return { id: s.id, isMeal: false, away: s, name: s.name };
   return { id: s.id, isMeal: s.kind === 'meal', kind: s.kind, name: s.kind === 'meal' ? s.name : T[s.kind].name + (s.name !== T[s.kind].name ? ': ' + s.name : ''),
     baseName: s.baseName, type: s.type, leftover: s.leftover, cookedDate: s.cookedDate, date: s.date };
 }
@@ -537,11 +568,13 @@ function menuSubject() {
 function todayOpen() {
   return allSlots().filter((x) => x.date <= S.data.today && !x.eaten);
 }
+function flagWords(sub) { return (sub.kind === 'TA' ? 'takeaway ' : 'eating-out ') + T[sub.type].word; }
 function menuSheet() {
   const sub = menuSubject();
   if (!sub) return '';
   const d = S.data;
   const canEat = sub.isMeal && !sub.top && sub.date <= d.today;
+  const canPlanLo = sub.isMeal && !sub.top && !sub.leftover;
   const canCook = sub.isMeal && !sub.top && sub.date > d.today && todayOpen().length > 0;
   let body = '';
   if (S.cook) {
@@ -563,19 +596,76 @@ function menuSheet() {
       (canEat ? '<button class="menurow" data-a="eaten" style="background:#1C1B19;border-color:#1C1B19;color:#fff">' + svg('done', 20, '#fff', 2.6) + 'Eaten</button>' +
         '<button class="menurow" data-a="eatenLo">' + svg('leftovers', 20, '#4A4740') + 'Eaten, with leftovers</button>' : '') +
       (canCook ? '<button class="menurow" data-a="openCook">' + svg('pot', 20, '#4A4740') + 'Cooked early</button>' : '') +
+      (canPlanLo ? '<button class="menurow" data-a="planLo">' + svg('leftovers', 20, '#4A4740') + 'Plan leftovers</button>' : '') +
+      (sub.away ? '<button class="menurow" data-a="editAway">' + svg('pencil', 20, '#4A4740') + 'Change dates or note</button>' : '') +
       (sub.isMeal ? '<button class="menurow" data-a="openEdit">' + svg('pencil', 20, '#4A4740') + 'Edit meal</button>' : '') +
-      (!sub.top ? '<button class="menurow" data-a="menuMove">' + svg('postpone', 20, '#4A4740') + 'Move to another day</button>' : '') +
-      '<button class="dangerlink" data-a="askDelete">' + svg('trash', 16, '#B42318', 2.2) + (sub.isMeal ? 'Delete meal' : 'Delete this night') + '</button></div>';
+      (!sub.top && !sub.away ? '<button class="menurow" data-a="menuMove">' + svg('postpone', 20, '#4A4740') + 'Move to another day</button>' : '') +
+      '<button class="dangerlink" data-a="askDelete">' + svg('trash', 16, '#B42318', 2.2) + (sub.away ? 'Remove away block' : sub.isMeal ? 'Delete meal' : 'Delete ' + flagWords(sub)) + '</button></div>';
   } else {
-    const what = sub.isMeal ? sub.name : 'this ' + (sub.kind === 'TA' ? 'takeaway' : 'eating-out') + ' night';
-    body = '<div role="alert" style="display:flex;flex-direction:column;gap:10px"><p class="meal" style="line-height:1.45">Delete ' + esc(what) +
-      ' for good? It won\'t go to History, and this can\'t be undone.</p><div class="row"><button class="plainbtn" data-a="keepIt">Keep it</button>' +
+    const what = sub.isMeal ? sub.name : 'this ' + flagWords(sub);
+    body = '<div role="alert" style="display:flex;flex-direction:column;gap:10px"><p class="meal" style="line-height:1.45">' +
+      (sub.away ? 'Remove this away block? Planned meals go back into those slots.' : 'Delete ' + esc(what) + ' for good? It won\'t go to History, and this can\'t be undone.') + '</p><div class="row"><button class="plainbtn" data-a="keepIt">Keep it</button>' +
       '<button class="dangerbtn" data-a="confirmDelete">Delete</button></div></div>';
   }
   return '<div class="scrim" data-a="closeMenu"><div class="sheet" role="dialog" aria-modal="true" aria-label="Meal options">' +
     '<div class="grab" aria-hidden="true"></div><h2 class="name" style="font-family:\'Space Grotesk\',sans-serif;font-size:20px">' + esc(sub.name) + '</h2>' + body +
     '<button class="textbtn" data-a="closeMenu">Cancel</button></div></div>';
 }
+/* ---------- Away ---------- */
+function awaySheet() {
+  const a = S.away;
+  if (!a) return '';
+  const fromKey = key(a.fromDate, a.fromType);
+  const typeRow = (which) => TYPES.map((t) => {
+    const date = a[which + 'Date'];
+    const closed = (S.data.pickDays.find((p) => p.date === date) || { closed: [] }).closed;
+    const off = closed.indexOf(t) >= 0 || (which === 'to' && key(date, t) < fromKey);
+    const on = !off && a[which + 'Type'] === t;
+    const style = (on ? 'background:' + T[t].ink + ';border-color:' + T[t].ink : 'background:' + T[t].tint) + (off ? ';opacity:.35' : '');
+    return '<button class="seg" data-a="awayType" data-w="' + which + '" data-v="' + t + '" aria-label="' + T[t].name + '" aria-pressed="' + on + '"' + (off ? ' disabled' : '') + ' style="' + style + '">' + svg(t, 20, on ? '#fff' : T[t].ink, 1.9) + '</button>';
+  }).join('');
+  const dayRow = (which) => S.data.pickDays.map((p) => {
+    const on = p.date === a[which + 'Date'];
+    const off = (which === 'to' && key(p.date, 'DIN') < fromKey) || p.closed.length === 3;
+    return '<button data-a="awayDay" data-w="' + which + '" data-v="' + p.date + '" aria-pressed="' + on + '" class="' + (on ? 'on' : '') + '"' + (off ? ' disabled style="opacity:.35"' : '') + '><span>' + p.wd + '</span><span>' + p.num + '</span></button>';
+  }).join('');
+  let n = 0;
+  S.data.pickDays.forEach((p) => TYPES.forEach((t) => { const k = key(p.date, t); if (k >= fromKey && k <= key(a.toDate, a.toType)) n++; }));
+  const los = allSlots().filter((x) => x.leftover && !x.eaten && key(x.date, x.type) >= fromKey && key(x.date, x.type) <= key(a.toDate, a.toType));
+  return '<div class="scrim" data-a="closeAway"><div class="sheet" role="dialog" aria-modal="true" aria-label="Going away">' +
+    '<div class="grab" aria-hidden="true"></div><h2>' + (a.id ? 'Edit away block' : 'Going away') + '</h2>' +
+    '<div style="display:flex;flex-direction:column;gap:6px"><span class="label">First meal away</span><div class="days" role="group" aria-label="First day away">' + dayRow('from') + '</div><div class="row">' + typeRow('from') + '</div></div>' +
+    '<div style="display:flex;flex-direction:column;gap:6px"><span class="label">Last meal away</span><div class="days" role="group" aria-label="Last day away">' + dayRow('to') + '</div><div class="row">' + typeRow('to') + '</div></div>' +
+    '<input class="field" type="text" data-field="awayNote" value="' + esc(a.note || '') + '" placeholder="Note, e.g. Margaret River" aria-label="Note" autocomplete="off">' +
+    '<p class="meal" style="margin:0;font-size:13px">' + n + ' meal' + (n === 1 ? '' : 's') + ' blocked out. Planned meals wait until you\'re back.</p>' +
+    (los.length ? '<span class="push amber" role="note">' + esc(los.map((x) => x.name).join(', ')) + (los.length === 1 ? ' is' : ' are') + ' planned in this time and will wait too</span>' : '') +
+    '<button class="primarybtn" style="background:#3D4B5C" data-a="saveAway">' + (a.id ? 'Save changes' : 'Block out ' + esc(slotName(a.fromDate, a.fromType)) + ' to ' + esc(slotName(a.toDate, a.toType))) + '</button>' +
+    '<button class="textbtn" data-a="closeAway">Cancel</button></div></div>';
+}
+function setAway(which, date, type) {
+  const a = S.away;
+  if (date) {
+    a[which + 'Date'] = date;
+    const closed = (S.data.pickDays.find((p) => p.date === date) || { closed: [] }).closed;
+    if (closed.indexOf(a[which + 'Type']) >= 0) a[which + 'Type'] = TYPES.find((t) => closed.indexOf(t) < 0);
+  }
+  if (type) a[which + 'Type'] = type;
+  if (key(a.toDate, a.toType) < key(a.fromDate, a.fromType)) {
+    if (which === 'from') { a.toDate = a.fromDate; a.toType = a.fromType; } else { a.toType = a.fromType; }
+  }
+}
+
+/* ---------- Planned leftovers whose meal changed ---------- */
+function loAskSheet() {
+  const q = S.data.loAsk;
+  if (!q || S.sheet || S.menu || S.add || S.edit || S.history || S.away || Q.pending) return '';
+  return '<div class="scrim"><div class="sheet" role="alertdialog" aria-modal="true" aria-label="Leftovers still planned">' +
+    '<div class="grab" aria-hidden="true"></div><div><h2>Leftovers still planned</h2><p class="meal" style="color:#1C1B19;font-weight:600">' + esc(q.name) + ' · ' + esc(q.slotLabel) + '</p></div>' +
+    '<p class="meal" style="margin:0;line-height:1.45">' + esc(q.text) + '</p>' +
+    '<div class="row"><button class="plainbtn" data-a="loMove">Move them</button><button class="dangerbtn" style="background:#1C1B19" data-a="loRemove">Remove them</button></div>' +
+    '<button class="textbtn" data-a="loKeep">Keep as they are</button></div></div>';
+}
+
 function editSheet() {
   const e = S.edit;
   if (!e) return '';
@@ -681,6 +771,7 @@ function daysOnly(pick) {
 /* ---------- Events ---------- */
 document.addEventListener('input', (e) => {
   const f = e.target.getAttribute('data-field');
+  if (f === 'awayNote' && S.away) { S.away.note = e.target.value; return; }
   if (f === 'editName' && S.edit) {
     S.edit.name = e.target.value;
     const btn = document.querySelector('[data-a="saveEdit"]');
@@ -695,14 +786,14 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.getAttribute('data-field')) { e.preventDefault(); act(e.target.getAttribute('data-field') === 'editName' ? 'saveEdit' : 'confirmAdd'); }
+  if (e.key === 'Enter' && e.target.getAttribute('data-field')) { e.preventDefault(); act({ editName: 'saveEdit', awayNote: 'saveAway' }[e.target.getAttribute('data-field')] || 'confirmAdd'); }
   if (e.key === 'Escape') { S.sheet = null; S.add = null; S.history = false; S.menu = null; S.confirm = false; S.edit = null; render(); }
 });
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-a]');
   if (!el) return;
   // Taps on the dark backdrop close the sheet, but taps inside the sheet don't.
-  if (['closeSheet', 'closeAdd', 'closeHistory', 'closeMenu', 'closeEdit'].indexOf(el.getAttribute('data-a')) >= 0 && el.classList.contains('scrim') && e.target !== el) return;
+  if (['closeSheet', 'closeAdd', 'closeHistory', 'closeMenu', 'closeEdit', 'closeAway'].indexOf(el.getAttribute('data-a')) >= 0 && el.classList.contains('scrim') && e.target !== el) return;
   act(el.getAttribute('data-a'), el);
 });
 
@@ -718,7 +809,7 @@ function act(a, el) {
     case 'undo': return call('undo');
     case 'openPostpone': S.sheet = { mode: 'postpone', instead: '', pick: { date: nextDay(d.today), type: top.type } }; break;
     case 'openLeftovers': S.sheet = { mode: 'leftovers', pick: { date: nextDay(d.today), type: 'LU' } }; break;
-    case 'openMove': S.sheet = { mode: 'move', id: el.getAttribute('data-id'), fromLabel: slotName(el.getAttribute('data-date'), el.getAttribute('data-type')),
+    case 'openMove': S.sheet = { mode: 'move', id: el.getAttribute('data-id'), fromLabel: weekday(el.getAttribute('data-date')) + ' ' + T[el.getAttribute('data-type')].word,
       pick: { date: el.getAttribute('data-date'), type: el.getAttribute('data-type') } }; break;
     case 'instead': S.sheet.instead = v; break;
     case 'pickDay': (S.sheet || S.add).pick.date = v; break;
@@ -738,6 +829,41 @@ function act(a, el) {
       break;
     }
     case 'openCook': S.cook = true; break;
+    case 'unEat': return call('restore', { id: el.getAttribute('data-id') });
+    case 'planLo': {
+      const sub = menuSubject();
+      if (!sub) break;
+      S.menu = null;
+      S.sheet = { mode: 'planLo', id: sub.id, srcDate: sub.date, srcType: sub.type, pick: { date: nextDay(sub.date), type: 'LU' } };
+      break;
+    }
+    case 'openAway': S.away = { id: null, fromDate: nextDay(d.today), fromType: 'BR', toDate: nextDay(nextDay(d.today)), toType: 'DIN', note: '' }; break;
+    case 'editAway': {
+      const sub = menuSubject();
+      if (!sub || !sub.away) break;
+      const x = sub.away;
+      S.menu = null;
+      S.away = { id: x.id, fromDate: x.fromDate, fromType: x.fromType, toDate: x.toDate, toType: x.toType, note: x.note || '' };
+      break;
+    }
+    case 'awayDay': setAway(el.getAttribute('data-w'), v, null); break;
+    case 'awayType': setAway(el.getAttribute('data-w'), null, v); break;
+    case 'closeAway': S.away = null; break;
+    case 'saveAway': {
+      const a = S.away;
+      if (!a) return;
+      const args = { fromDate: a.fromDate, fromType: a.fromType, toDate: a.toDate, toType: a.toType, note: a.note || '' };
+      if (a.id) { args.id = a.id; return call('editAway', args); }
+      return call('addAway', args);
+    }
+    case 'loKeep': return call('loKeep', { id: d.loAsk.id });
+    case 'loRemove': return call('delete', { id: d.loAsk.id });
+    case 'loMove': {
+      const q = d.loAsk;
+      S.sheet = { mode: 'move', id: q.id, fromLabel: q.slotLabel, pick: { date: q.srcDate ? nextDay(q.srcDate) : q.date, type: q.type } };
+      break;
+    }
+
     case 'cookBack': S.cook = false; break;
     case 'cookPick': { const sub = menuSubject(); if (!sub) break; return call('cookedEarly', { id: sub.id, date: el.getAttribute('data-date'), type: el.getAttribute('data-type') }); }
     case 'askDelete': S.confirm = true; break;
@@ -747,7 +873,7 @@ function act(a, el) {
       const sub = menuSubject();
       if (!sub) break;
       S.menu = null;
-      S.sheet = { mode: 'move', id: sub.id, fromLabel: slotName(sub.date, sub.type), pick: { date: sub.date, type: sub.type } };
+      S.sheet = { mode: 'move', id: sub.id, fromLabel: weekday(sub.date) + ' ' + T[sub.type].word, pick: { date: sub.date, type: sub.type } };
       break;
     }
     case 'openEdit': {
@@ -799,6 +925,11 @@ function nextDay(ymd) {
 function submitPick(target) {
   const sh = S.sheet;
   if (sh.mode === 'move') return call('move', { id: sh.id, target: target, fromLabel: sh.fromLabel });
+  if (sh.mode === 'planLo') {
+    const date = target.mode === 'next' ? nextAfter(target.type, key(sh.srcDate, sh.srcType)) : target.date;
+    if (!date) return;
+    return call('planLeftovers', { id: sh.id, target: { mode: 'date', type: target.type, date: date } });
+  }
   if (sh.mode === 'eatenLo') return call('eatenLeftovers', { id: sh.id, date: sh.date, type: sh.type, target: target });
   const id = S.data.overdue[0].id;
   if (sh.mode === 'leftovers') return call('leftovers', { id: id, target: target });
