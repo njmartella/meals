@@ -97,11 +97,22 @@
   .gate h1 { margin-bottom: 4px; }
   .gate p { margin: 0; font-size: 15px; color: #4A4740; line-height: 1.45; }
   .gate .error { color: #8A3B00; font-weight: 600; }
+  .savebar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 30; overflow: hidden; background: #E4E0D8; }
+  .savebar div { width: 40%; height: 100%; background: #1C1B19; animation: slide 1s ease-in-out infinite; }
+  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+  @keyframes shimmer { 0% { background-position: -200px 0; } 100% { background-position: 200px 0; } }
+  .sk { background: linear-gradient(90deg, #ECEAE4 0px, #F4F2EC 80px, #ECEAE4 160px); background-size: 400px 100%; animation: shimmer 1.2s linear infinite; border-radius: 14px; }
+  .skel { width: 100%; max-width: 520px; margin: 0 auto; padding: 28px 20px; display: flex; flex-direction: column; gap: 10px; }
+  .menurow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid #E4E0D8; background: #fff; font-size: 15px; font-weight: 600; text-align: left; }
+  .dangerlink { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 4px; padding: 0 12px; border: none; background: transparent; font-size: 14px; font-weight: 600; color: #B42318; }
+  .dangerbtn { flex: 1; min-height: 48px; border-radius: 14px; border: none; background: #B42318; font-size: 15px; font-weight: 600; color: #fff; }
+  .plainbtn { flex: 1; min-height: 48px; border-radius: 14px; border: 1px solid #CFCAC0; background: #fff; font-size: 15px; font-weight: 600; }
+  .morebtn { align-self: flex-start; width: 32px; height: 32px; margin: -4px -4px 0 0; border: none; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
   .loading { padding: 40px 0; text-align: center; color: #6B675F; font-size: 14px; }
 </style>
 </head>
 <body>
-<div id="app"><div class="loading">Loading meals…</div></div>
+<div id="app"></div>
 <script>
 /* ---------- Look and icons ---------- */
 const T = {
@@ -125,10 +136,13 @@ const PATHS = {
   warn: '<path d="M12 3.5L2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.5v.01"/>',
   up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  more: '<circle cx="5.5" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor" stroke="none"/>',
+  pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4.5H8M12 7.5V12l3 2"/>',
 };
 function svg(name, size, color, width) {
-  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + color +
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" color="' + color + '" stroke="' + color +
     '" stroke-width="' + (width || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + PATHS[name] + '</svg>';
 }
 function badge(key, faded) {
@@ -152,7 +166,11 @@ function slotName(date, type) {
 }
 
 /* ---------- State ---------- */
-const S = { data: null, filter: 'ALL', warnOpen: false, sheet: null, add: null, history: false, busy: false, toast: '' };
+const S = { data: null, filter: 'ALL', warnOpen: false, sheet: null, add: null, history: false, menu: null, confirm: false, edit: null, toast: '' };
+const SKELETON = '<div class="skel" aria-busy="true" aria-label="Loading meals"><div class="sk" style="width:150px;height:34px;border-radius:8px;margin:24px 0 8px"></div>' +
+  '<div class="sk" style="height:122px;border-radius:16px"></div><div class="sk" style="width:110px;height:18px;border-radius:6px;margin-top:10px"></div>' +
+  '<div class="sk" style="height:52px"></div><div class="sk" style="height:52px"></div><div class="sk" style="height:52px"></div>' +
+  '<div class="sk" style="width:90px;height:18px;border-radius:6px;margin-top:10px"></div><div class="sk" style="height:52px"></div><div class="sk" style="height:52px"></div></div>';
 
 /* ---------- Talking to the data service ---------- */
 // The Apps Script web app address (Deploy › Manage deployments › Web app URL).
@@ -171,42 +189,80 @@ function post(body) {
   return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
     .then((r) => r.json());
 }
+// Requests go to the server one at a time, in order. The screen changes straight away
+// (see optimistic()), and the server's answer replaces it once nothing else is waiting.
+const Q = { pending: 0, chain: Promise.resolve(), synced: true };
 function call(action, args) {
-  if (S.busy) return;
   const passcode = stored(KEY_PASS);
   if (!passcode) return showGate('');
-  S.busy = true;
-  S.quiet = action === 'get'; // refreshing in the background shouldn't dim the screen
+  args = args || {};
+  if (action !== 'get') {
+    if (S.data) { try { optimistic(action, args, S.data); } catch (e) {} }
+    S.sheet = null; S.add = null; S.menu = null; S.confirm = false; S.edit = null; S.warnOpen = false;
+    if (action !== 'restore') S.history = false;
+  }
+  Q.pending++;
   render();
-  post({ passcode: passcode, action: action, args: args || {} })
+  Q.chain = Q.chain.then(() => post({ passcode: passcode, action: action, args: args })
     .then((res) => {
-      S.busy = false;
+      Q.pending--;
       if (!res.ok) {
         if (res.code === 'BAD_PASSCODE' || res.code === 'NO_PASSCODE') {
+          Q.pending = 0;
           store(KEY_PASS, null);
           return showGate(res.error);
         }
         throw new Error(res.error || 'Something went wrong.');
       }
-      S.data = res.data;
-      store(KEY_STATE, JSON.stringify(res.data));
-      S.sheet = null;
-      S.add = null;
-      S.warnOpen = false;
-      if (action !== 'restore') S.history = false;
+      if (action !== 'get') Q.synced = false;
+      if (Q.pending === 0) {
+        S.data = res.data;
+        store(KEY_STATE, JSON.stringify(res.data));
+        if (!Q.synced) { Q.synced = true; post({ passcode: passcode, action: 'sync' }).catch(() => {}); }
+      }
       render();
-      if (action !== 'get') post({ passcode: passcode, action: 'sync' }).catch(() => {});
     })
     .catch((err) => {
-      S.busy = false;
-      const msg = navigator.onLine === false ? 'You\'re offline. Try again when you\'re connected.' : (err && err.message ? err.message : 'Something went wrong. Try again.');
+      Q.pending = Math.max(0, Q.pending - 1);
+      const msg = navigator.onLine === false ? 'You\'re offline, so that wasn\'t saved. Try again when you\'re connected.' : (err && err.message ? err.message : 'Something went wrong. Try again.');
       if (!S.data) {
         document.getElementById('app').innerHTML = '<div class="loading" role="alert">Couldn\'t load meals.<br><br>' + esc(msg) + '<br><br><button class="bigbtn" style="max-width:200px;margin:0 auto" onclick="call(\'get\')">Try again</button></div>';
         return;
       }
       showToast(msg);
       render();
-    });
+      if (action !== 'get' && Q.pending === 0) call('get'); // put the screen back to what's really saved
+    }));
+}
+
+/** Changes the screen straight away for the common actions, before the server confirms. */
+function optimistic(action, a, d) {
+  const top = d.overdue[0];
+  const slotOf = (id) => { for (const day of d.days) for (const s of day.slots) if (s.id === id) return s; return null; };
+  const clearSlot = (s) => { Object.keys(s).forEach((k) => { if (['date', 'type', 'slotLabel'].indexOf(k) < 0) delete s[k]; }); s.empty = true; };
+  if (['done', 'compost', 'postpone', 'leftovers'].indexOf(action) >= 0 && top && top.id === a.id) {
+    d.overdue.shift();
+    d.undoText = top.name + (action === 'done' ? ' marked done.' : action === 'compost' ? ' composted.' : ' saved.');
+  } else if (action === 'delete') {
+    d.overdue = d.overdue.filter((o) => o.id !== a.id);
+    const s = slotOf(a.id);
+    if (s) clearSlot(s);
+  } else if (action === 'edit') {
+    const shown = (a.leftover ? 'L/O ' : '') + a.name;
+    const o = d.overdue.find((x) => x.id === a.id);
+    if (o) { o.name = shown; o.baseName = a.name; o.type = a.type; o.leftover = !!a.leftover; }
+    const s = slotOf(a.id);
+    if (s) { s.name = shown; s.baseName = a.name; s.leftover = !!a.leftover; }
+  } else if (action === 'reorder') {
+    const s = slotOf(a.id);
+    if (!s) return;
+    const same = [];
+    d.days.forEach((day) => day.slots.forEach((x) => { if (x.type === s.type && x.movable) same.push(x); }));
+    const i = same.indexOf(s);
+    const other = same[i + Number(a.dir)];
+    if (!other) return;
+    ['id', 'name', 'baseName', 'status', 'risky', 'leftover', 'cookedDate', 'round'].forEach((k) => { const t = s[k]; s[k] = other[k]; other[k] = t; });
+  }
 }
 
 /* ---------- Passcode screen (once per phone) ---------- */
@@ -223,7 +279,7 @@ function showGate(error) {
     const v = document.getElementById('pass').value.trim();
     if (!v) return;
     store(KEY_PASS, v);
-    document.getElementById('app').innerHTML = '<div class="loading">Loading meals…</div>';
+    document.getElementById('app').innerHTML = SKELETON;
     call('get');
   });
   document.getElementById('pass').focus();
@@ -251,8 +307,9 @@ function render() {
   const app = document.getElementById('app');
   if (!S.data) return;
   const keepScroll = window.scrollY;
-  app.className = S.busy && !S.quiet ? 'busy' : '';
-  app.innerHTML = header() + '<main>' + headerRow() + stack() + list() + '</main>' + footer() + sheet() + addSheet() + historySheet() +
+  app.className = '';
+  app.innerHTML = (Q.pending > 0 ? '<div class="savebar" role="status" aria-label="Saving"><div></div></div>' : '') +
+    header() + '<main>' + headerRow() + stack() + list() + '</main>' + footer() + sheet() + addSheet() + historySheet() + menuSheet() + editSheet() +
     (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
   window.scrollTo(0, keepScroll);
   const field = document.querySelector('[data-autofocus]');
@@ -276,7 +333,8 @@ function stack() {
   let out = '<section class="stack" aria-label="Meals to check off">';
   if (p) {
     out += '<div style="display:flex;flex-direction:column"><div class="check">' + badge(p.type) +
-      '<div class="grow"><span class="name">' + esc(p.name) + '</span><span class="sub">' + esc(p.when) + '</span></div>';
+      '<div class="grow"><span class="name">' + esc(p.name) + '</span><span class="sub">' + esc(p.when) + '</span></div>' +
+      '<button class="morebtn" data-a="openMenu" data-id="' + p.id + '" data-top="1" aria-label="More for ' + esc(p.name) + '">' + svg('more', 18, '#4A4740') + '</button>';
     if (p.warn) {
       out += '<button class="warnbtn" data-a="warn" aria-expanded="' + S.warnOpen + '" aria-label="Food warning: ' + esc(p.warn) + '">' + svg('warn', 16, '#8A3B00', 2.4) + '</button>';
       if (S.warnOpen) out += '<p class="warntext" role="note">' + esc(p.warn) + '</p>';
@@ -310,8 +368,7 @@ function card(s) {
       badge(s.type, true) + '<span class="grow">Nothing planned</span>' + svg('plus', 18, '#4A4740', 2.2) + '</button>';
   }
   const look = s.kind === 'meal' ? s.type : s.kind;
-  let tools = '<button data-a="openMove" data-id="' + s.id + '" ' + ref + ' aria-label="Move ' + esc(s.name) + ' to another day">' + svg('postpone', 18, '#4A4740') + '</button>';
-  if (s.kind !== 'meal') tools += '<button data-a="remove" data-id="' + s.id + '" aria-label="Remove ' + esc(T[s.kind].name.toLowerCase()) + '">' + svg('x', 16, '#4A4740', 2.2) + '</button>';
+  let tools = '<button data-a="openMenu" data-id="' + s.id + '" ' + ref + ' aria-label="More for ' + esc(s.name) + '">' + svg('more', 18, '#4A4740') + '</button>';
   if (s.movable) {
     tools += '<button data-a="reorder" data-v="-1" data-id="' + s.id + '" aria-label="Move ' + esc(s.name) + ' earlier"' + (s.canUp ? '' : ' disabled') + '>' + svg('up', 18, '#4A4740', 2.2) + '</button>' +
       '<button data-a="reorder" data-v="1" data-id="' + s.id + '" aria-label="Move ' + esc(s.name) + ' later"' + (s.canDown ? '' : ' disabled') + '>' + svg('down', 18, '#4A4740', 2.2) + '</button>';
@@ -396,6 +453,62 @@ function sheet() {
     '<button class="textbtn" data-a="closeSheet">Cancel</button></div></div>';
 }
 
+/* ---------- Meal menu: edit, move, delete ---------- */
+function menuSubject() {
+  const m = S.menu;
+  if (!m) return null;
+  if (m.top) {
+    const o = S.data.overdue.find((x) => x.id === m.id);
+    return o ? { id: o.id, isMeal: true, name: o.name, baseName: o.baseName, type: o.type, leftover: o.leftover, cookedDate: o.cookedDate, top: true } : null;
+  }
+  const s = findSlot(m.id);
+  if (!s) return null;
+  return { id: s.id, isMeal: s.kind === 'meal', kind: s.kind, name: s.kind === 'meal' ? s.name : T[s.kind].name + (s.name !== T[s.kind].name ? ': ' + s.name : ''),
+    baseName: s.baseName, type: s.type, leftover: s.leftover, cookedDate: s.cookedDate, date: s.date };
+}
+function menuSheet() {
+  const sub = menuSubject();
+  if (!sub) return '';
+  let body = '';
+  if (!S.confirm) {
+    body = '<div style="display:flex;flex-direction:column;gap:8px">' +
+      (sub.isMeal ? '<button class="menurow" data-a="openEdit">' + svg('pencil', 20, '#4A4740') + 'Edit meal</button>' : '') +
+      (!sub.top ? '<button class="menurow" data-a="menuMove">' + svg('postpone', 20, '#4A4740') + 'Move to another day</button>' : '') +
+      '<button class="dangerlink" data-a="askDelete">' + svg('trash', 16, '#B42318', 2.2) + (sub.isMeal ? 'Delete meal' : 'Delete this night') + '</button></div>';
+  } else {
+    const what = sub.isMeal ? sub.name : 'this ' + (sub.kind === 'TA' ? 'takeaway' : 'eating-out') + ' night';
+    body = '<div role="alert" style="display:flex;flex-direction:column;gap:10px"><p class="meal" style="line-height:1.45">Delete ' + esc(what) +
+      ' for good? It won\'t go to History, and this can\'t be undone.</p><div class="row"><button class="plainbtn" data-a="keepIt">Keep it</button>' +
+      '<button class="dangerbtn" data-a="confirmDelete">Delete</button></div></div>';
+  }
+  return '<div class="scrim" data-a="closeMenu"><div class="sheet" role="dialog" aria-modal="true" aria-label="Meal options">' +
+    '<div class="grab" aria-hidden="true"></div><h2 class="name" style="font-family:\'Space Grotesk\',sans-serif;font-size:20px">' + esc(sub.name) + '</h2>' + body +
+    '<button class="textbtn" data-a="closeMenu">Cancel</button></div></div>';
+}
+function editSheet() {
+  const e = S.edit;
+  if (!e) return '';
+  const types = TYPES.map((t) => {
+    const on = e.type === t;
+    return '<button class="seg" data-a="editType" data-v="' + t + '" aria-pressed="' + on + '" style="min-height:48px;' + (on ? 'background:' + T[t].ink + ';border-color:' + T[t].ink + ';color:#fff' : '') + '">' +
+      svg(t, 18, on ? '#fff' : T[t].ink, 1.9) + ' ' + T[t].name + '</button>';
+  }).join('');
+  const cooked = e.leftover ? '<span class="label">Cooked</span><div class="days" role="group" aria-label="Cooked on">' + [0, 1, 2, 3, 4, 5, 6].map((n) => {
+    const date = addDays(S.data.today, -n);
+    const on = e.cookedDate === date;
+    return '<button data-a="editCooked" data-v="' + date + '" aria-pressed="' + on + '" class="' + (on ? 'on' : '') + '" style="flex-basis:' + (n < 2 ? '76px' : '44px') + '"><span>' + (n === 0 ? 'Today' : n === 1 ? 'Yesterday' : weekday(date)) + '</span><span>' + Number(date.slice(8)) + '</span></button>';
+  }).join('') + '</div>' : '';
+  return '<div class="scrim" data-a="closeEdit"><div class="sheet" role="dialog" aria-modal="true" aria-label="Edit meal">' +
+    '<div class="grab" aria-hidden="true"></div><h2>Edit meal</h2>' +
+    '<div style="display:flex;flex-direction:column;gap:6px"><label class="label" for="edit-name">Meal</label>' +
+    '<input id="edit-name" class="field" type="text" data-field="editName" value="' + esc(e.name) + '" autocomplete="off"></div>' +
+    '<div style="display:flex;flex-direction:column;gap:6px"><span class="label">Meal type</span><div class="row">' + types + '</div></div>' +
+    '<div style="display:flex;flex-direction:column;gap:8px"><button class="switch" role="switch" data-a="editLeftover" aria-checked="' + !!e.leftover + '">' +
+    '<span style="display:flex;align-items:center;gap:8px">' + svg('leftovers', 18, '#4A4740') + 'These are leftovers</span><span class="knob" aria-hidden="true"></span></button>' + cooked + '</div>' +
+    '<button class="primarybtn" data-a="saveEdit"' + (e.name.trim() ? '' : ' disabled') + '>Save changes</button>' +
+    '<button class="textbtn" data-a="closeEdit">Cancel</button></div></div>';
+}
+
 /* ---------- History ---------- */
 function historySheet() {
   if (!S.history) return '';
@@ -477,6 +590,12 @@ function daysOnly(pick) {
 /* ---------- Events ---------- */
 document.addEventListener('input', (e) => {
   const f = e.target.getAttribute('data-field');
+  if (f === 'editName' && S.edit) {
+    S.edit.name = e.target.value;
+    const btn = document.querySelector('[data-a="saveEdit"]');
+    if (btn) btn.disabled = !S.edit.name.trim();
+    return;
+  }
   if (!f || !S.add) return;
   S.add[f] = e.target.value;
   if (f === 'name') {
@@ -485,14 +604,14 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.getAttribute('data-field')) { e.preventDefault(); act('confirmAdd'); }
-  if (e.key === 'Escape') { S.sheet = null; S.add = null; S.history = false; render(); }
+  if (e.key === 'Enter' && e.target.getAttribute('data-field')) { e.preventDefault(); act(e.target.getAttribute('data-field') === 'editName' ? 'saveEdit' : 'confirmAdd'); }
+  if (e.key === 'Escape') { S.sheet = null; S.add = null; S.history = false; S.menu = null; S.confirm = false; S.edit = null; render(); }
 });
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-a]');
-  if (!el || S.busy) return;
+  if (!el) return;
   // Taps on the dark backdrop close the sheet, but taps inside the sheet don't.
-  if (['closeSheet', 'closeAdd', 'closeHistory'].indexOf(el.getAttribute('data-a')) >= 0 && el.classList.contains('scrim') && e.target !== el) return;
+  if (['closeSheet', 'closeAdd', 'closeHistory', 'closeMenu', 'closeEdit'].indexOf(el.getAttribute('data-a')) >= 0 && el.classList.contains('scrim') && e.target !== el) return;
   act(el.getAttribute('data-a'), el);
 });
 
@@ -517,7 +636,34 @@ function act(a, el) {
     case 'confirmPick': return submitPick({ mode: 'date', type: S.sheet.pick.type, date: S.sheet.pick.date });
     case 'closeSheet': S.sheet = null; break;
     case 'reorder': return call('reorder', { id: el.getAttribute('data-id'), dir: Number(v) });
-    case 'remove': return call('remove', { id: el.getAttribute('data-id') });
+    case 'openMenu': S.menu = { id: el.getAttribute('data-id'), top: el.getAttribute('data-top') === '1' }; S.confirm = false; S.warnOpen = false; break;
+    case 'closeMenu': S.menu = null; S.confirm = false; break;
+    case 'askDelete': S.confirm = true; break;
+    case 'keepIt': S.confirm = false; break;
+    case 'confirmDelete': { const sub = menuSubject(); if (!sub) break; return call('delete', { id: sub.id }); }
+    case 'menuMove': {
+      const sub = menuSubject();
+      if (!sub) break;
+      S.menu = null;
+      S.sheet = { mode: 'move', id: sub.id, fromLabel: slotName(sub.date, sub.type), pick: { date: sub.date, type: sub.type } };
+      break;
+    }
+    case 'openEdit': {
+      const sub = menuSubject();
+      if (!sub) break;
+      S.menu = null;
+      S.edit = { id: sub.id, name: sub.baseName || sub.name, type: sub.type, leftover: !!sub.leftover, cookedDate: sub.cookedDate || d.today };
+      break;
+    }
+    case 'editType': S.edit.type = v; break;
+    case 'editLeftover': S.edit.leftover = !S.edit.leftover; break;
+    case 'editCooked': S.edit.cookedDate = v; break;
+    case 'closeEdit': S.edit = null; break;
+    case 'saveEdit': {
+      const x = S.edit;
+      if (!x || !x.name.trim()) return;
+      return call('edit', { id: x.id, name: x.name.trim(), type: x.type, leftover: x.leftover, cookedDate: x.leftover ? x.cookedDate : '' });
+    }
     case 'fill': S.add = { kind: 'MEAL', name: '', note: '', type: el.getAttribute('data-type'), pos: 'date',
       pick: { date: el.getAttribute('data-date'), type: el.getAttribute('data-type') } }; break;
     case 'openAdd': S.add = { kind: 'MEAL', name: '', note: '', type: 'DIN', pos: 'end', pick: { date: d.today, type: 'DIN' } }; break;
@@ -564,6 +710,7 @@ const LOADED_AT = Date.now();
     return;
   }
   if (!stored(KEY_PASS)) return showGate('');
+  document.getElementById('app').innerHTML = SKELETON;
   // Show the last plan saved on this phone straight away, then fetch the latest.
   const cached = stored(KEY_STATE);
   if (cached) {
@@ -574,8 +721,8 @@ const LOADED_AT = Date.now();
 // Coming back to the app: reload if it's been open a long time (picks up new versions), otherwise refresh the plan.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  if (Date.now() - LOADED_AT > 6 * 3600 * 1000 && !S.sheet && !S.add) return location.reload();
-  if (!S.sheet && !S.add && !S.history && stored(KEY_PASS)) call('get');
+  if (Date.now() - LOADED_AT > 6 * 3600 * 1000 && !S.sheet && !S.add && Q.pending === 0) return location.reload();
+  if (!S.sheet && !S.add && !S.history && !S.menu && !S.edit && Q.pending === 0 && stored(KEY_PASS)) call('get');
 });
 </script>
 </body>
