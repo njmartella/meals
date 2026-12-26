@@ -557,21 +557,13 @@ function freeze_(items, now) {
     if (idx > 2) { idx = 0; d = addDays_(d, 1); }
     const t = TYPES[idx];
     if (!closed_(d, t, now)) break;
-    if (awayAt_(aways_(items), d, t)) {
-      // Away: fixed meals wait for after the trip, takeaway and eating-out nights are dropped, and the queue doesn't move.
-      items.filter((i) => i.status === 'queued' && i.pinDate === d && i.type === t && i.kind !== 'AWAY').forEach((i) => {
-        if (i.kind === 'meal') { i.pinDate = ''; i.pos = minPos_(items, t) - 1; } else i.status = 'removed';
-        touch_(i); changed = true;
-      });
-      processed = d + '|' + t;
-      continue;
-    }
+    const awayHere = !!awayAt_(aways_(items), d, t); // during a trip the queue isn't pulled in; planned things are checked as usual
     const here = items.filter((i) => i.status === 'queued' && i.pinDate === d && i.type === t && i.kind !== 'AWAY');
     const flags = here.filter((i) => i.kind !== 'meal');
     const meals = here.filter((i) => i.kind === 'meal').sort(byPos_);
     const eatenHere = items.some((i) => i.status === 'done' && i.kind === 'meal' && i.early && i.pinDate === d && i.type === t);
     flags.forEach((f) => { f.status = 'done'; f.eatenDate = d; touch_(f); changed = true; });
-    if (!meals.length && !flags.length && !eatenHere) {
+    if (!meals.length && !flags.length && !eatenHere && !awayHere) {
       const q = queue_(items, t);
       if (q.length) { q[0].pinDate = d; touch_(q[0]); changed = true; }
     } else if (meals.length > 1) {
@@ -621,12 +613,7 @@ function plan_(items, now, days) {
     TYPES.forEach((t) => {
       if (closed_(d, t, now)) return;
       const here = (pinned[d + '|' + t] || []).slice();
-      const aw = awayAt_(aways, d, t);
-      if (aw) {
-        here.filter((x) => x.kind === 'meal').reverse().forEach((x) => queues[t].unshift(x)); // wait until after the trip
-        slots.push({ date: d, type: t, item: aw, pinned: false, held: false, away: true });
-        return;
-      }
+      const aw = awayAt_(aways, d, t); // a trip: the queue skips it, but anything planned here stays
       let item = null;
       let pinnedHere = false;
       let isHeld = false;
@@ -637,10 +624,14 @@ function plan_(items, now, days) {
       } else if (held[d + '|' + t]) {
         item = held[d + '|' + t]; // eaten early: the slot stays ticked off
         isHeld = true;
-      } else if (queues[t].length) {
+      } else if (!aw && queues[t].length) {
         item = queues[t].shift();
       }
-      slots.push({ date: d, type: t, item: item, pinned: pinnedHere, held: isHeld });
+      if (aw && !item) {
+        slots.push({ date: d, type: t, item: aw, pinned: false, held: false, away: true, trip: aw });
+        return;
+      }
+      slots.push({ date: d, type: t, item: item, pinned: pinnedHere, held: isHeld, trip: aw });
     });
   }
   return { overdue: overdue, slots: slots };
@@ -706,10 +697,13 @@ function state_(items, now) {
     }
     const it = s.item;
     const slot = { date: s.date, type: s.type, slotLabel: slotLabel_(s.date, s.type), empty: !it };
+    if (s.trip) {
+      const u = s.trip.until.split('|');
+      slot.trip = { id: s.trip.id, name: 'Away' + (s.trip.note ? ' · ' + s.trip.note : ''), note: s.trip.note, range: awayLabel_(s.trip),
+        fromDate: s.trip.pinDate, fromType: s.trip.type, toDate: u[0], toType: u[1] };
+    }
     if (it && s.away) {
-      const u = it.until.split('|');
-      Object.assign(slot, { away: true, id: it.id, kind: 'AWAY', name: 'Away' + (it.note ? ' · ' + it.note : ''), note: it.note,
-        range: awayLabel_(it), fromDate: it.pinDate, fromType: it.type, toDate: u[0], toType: u[1] });
+      Object.assign(slot, { away: true, id: it.id, kind: 'AWAY' });
       day.slots.push(slot);
       return;
     }

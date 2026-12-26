@@ -23,9 +23,12 @@
   input { font-family: inherit; }
   #app { max-width: 520px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
   main { flex: 1; padding: 0 20px 96px; display: flex; flex-direction: column; gap: 14px; }
-  header { padding: 28px 0 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  header { padding: 28px 0 0; display: flex; flex-direction: column; gap: 12px; }
+  header .brand { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   h1 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.1; }
+  header h1 { display: flex; align-items: center; gap: 8px; font-size: 24px; white-space: nowrap; }
   .filters { display: flex; gap: 2px; background: #ECEAE4; border-radius: 12px; padding: 3px; }
+  header .filters button { flex: 1; }
   .filters button { min-width: 38px; height: 36px; padding: 0 8px; border-radius: 9px; border: none; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: transparent; }
   .stack { position: sticky; top: 0; z-index: 5; margin: 0 -20px; padding: 8px 20px 10px; background: #F6F4EF; border-bottom: 1px solid #E4E0D8; display: flex; flex-direction: column; gap: 8px; }
   .check { position: relative; z-index: 3; background: #fff; border: 2px dashed #8A857B; border-radius: 16px; padding: 10px 12px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; box-shadow: 0 2px 6px rgba(28,27,25,.06); }
@@ -56,9 +59,13 @@
   .card.eaten .badge { opacity: .5; }
   .card.eaten .name { color: #4A4740; }
   .tickbtn { width: 40px; height: 40px; flex-shrink: 0; border: none; border-radius: 20px; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
-  .card.away { background: repeating-linear-gradient(135deg, #E6EBF0, #E6EBF0 8px, #EEF2F5 8px, #EEF2F5 16px); border-color: #D3DBE3; }
-  .card.away .badge { background: #fff; }
-  .card.away .status { color: #3D4B5C; }
+  .card.away { width: 100%; text-align: left; font: inherit; background: repeating-linear-gradient(135deg, #E6EBF0, #E6EBF0 8px, #EEF2F5 8px, #EEF2F5 16px); border: 1px dashed #B9C4CF; color: #3D4B5C; padding-right: 12px; }
+  .card.away .badge { background: #fff; opacity: .8; }
+  .card.away .aw { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 6px; font-size: 15px; font-weight: 500; }
+  .triphead { display: flex; align-items: center; gap: 8px; padding: 2px 0 0 2px; }
+  .triphead .tn { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .triphead .tr { display: block; font-size: 12px; font-weight: 500; color: #3D4B5C; }
+  .triphead button { width: 34px; height: 34px; border: none; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
   footer .inner.two { display: flex; gap: 8px; }
   .awaybtn { width: 56px; flex-shrink: 0; min-height: 48px; border-radius: 14px; border: 1px solid #CFCAC0; background: transparent; display: flex; align-items: center; justify-content: center; }
   .push { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; background: #ECEAE4; color: #4A4740; border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
@@ -119,8 +126,8 @@
   .sk { background: linear-gradient(90deg, #ECEAE4 0px, #F4F2EC 80px, #ECEAE4 160px); background-size: 400px 100%; animation: shimmer 1.2s linear infinite; border-radius: 14px; }
   .skel { width: 100%; max-width: 520px; margin: 0 auto; padding: 28px 20px; display: flex; flex-direction: column; gap: 10px; }
   .menurow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid #E4E0D8; background: #fff; font-size: 15px; font-weight: 600; text-align: left; }
-  .dangerlink { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 4px; padding: 0 12px; border: none; background: transparent; font-size: 14px; font-weight: 600; color: #B42318; }
-  .dangerbtn { flex: 1; min-height: 48px; border-radius: 14px; border: none; background: #B42318; font-size: 15px; font-weight: 600; color: #fff; }
+  .dangerlink { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-top: 4px; padding: 0 16px; border-radius: 12px; border: none; background: #D0241B; font-size: 14px; font-weight: 600; color: #fff; }
+  .dangerbtn { flex: 1; min-height: 48px; border-radius: 14px; border: none; background: #D0241B; font-size: 15px; font-weight: 600; color: #fff; }
   .plainbtn { flex: 1; min-height: 48px; border-radius: 14px; border: 1px solid #CFCAC0; background: #fff; font-size: 15px; font-weight: 600; }
   .morebtn { align-self: flex-start; width: 32px; height: 32px; margin: -4px -4px 0 0; border: none; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
   .loading { padding: 40px 0; text-align: center; color: #6B675F; font-size: 14px; }
@@ -133,8 +140,8 @@
 const T = {
   BR: { name: 'Breakfast', word: 'breakfast', tint: '#FBE3B0', ink: '#7A4E00' },
   LU: { name: 'Lunch', word: 'lunch', tint: '#CFE8D4', ink: '#245C40' },
-  DIN: { name: 'Dinner', word: 'dinner', tint: '#D9D8F4', ink: '#34327A' },
-  TA: { name: 'Takeaway', word: 'takeaway', tint: '#F6D6CC', ink: '#8A2E14' },
+  DIN: { name: 'Dinner', word: 'dinner', tint: '#F8D5CE', ink: '#A12B1B' },
+  TA: { name: 'Takeaway', word: 'takeaway', tint: '#D9D8F4', ink: '#34327A' },
   OUT: { name: 'Eating out', word: 'eating out', tint: '#CFE2EC', ink: '#1D4F69' },
 };
 const TYPES = ['BR', 'LU', 'DIN'];
@@ -302,7 +309,7 @@ function optimistic(action, a, d) {
 
 /* ---------- Passcode screen (once per phone) ---------- */
 function showGate(error) {
-  document.getElementById('app').innerHTML = '<form class="gate" id="gate"><h1>Meals</h1>' +
+  document.getElementById('app').innerHTML = '<form class="gate" id="gate"><h1>Taco Timeline</h1>' +
     '<p>Enter your household passcode. You only need to do this once on this phone.</p>' +
     (error ? '<p class="error" role="alert">' + esc(error) + '</p>' : '') +
     '<label class="label" for="pass">Passcode</label>' +
@@ -351,6 +358,11 @@ function render() {
   if (field && !field.value) field.focus();
 }
 function header() { return ''; }
+/** Three nested taco shells in the meal colours: a stand-in until the real icon is ready. */
+function tacoMark() {
+  const shell = (x, y, t) => '<path d="M' + x + ' ' + y + 'a9 9 0 0 1 18 0z" fill="' + T[t].tint + '" stroke="' + T[t].ink + '" stroke-width="1.6" stroke-linejoin="round"/>';
+  return '<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" style="flex-shrink:0">' + shell(10, 13, 'DIN') + shell(7, 19, 'LU') + shell(4, 25, 'BR') + '</svg>';
+}
 function headerRow() {
   const chips = [['ALL', 'All meals'], ['BR', 'Breakfast'], ['LU', 'Lunch'], ['DIN', 'Dinner']].map(([k, label]) => {
     const on = S.filter === k;
@@ -359,8 +371,9 @@ function headerRow() {
     const inner = k === 'ALL' ? 'All' : svg(k, 18, on ? '#fff' : ink, 1.9);
     return '<button data-a="filter" data-v="' + k + '" aria-label="' + label + '" aria-pressed="' + on + '" style="' + style + '">' + inner + '</button>';
   }).join('');
-  return '<header><h1>Up next</h1><div style="display:flex;gap:6px;align-items:center"><div class="filters" role="group" aria-label="Filter by meal">' + chips + '</div>' +
-    '<button class="hist" data-a="openHistory" aria-label="History">' + svg('history', 20, '#4A4740') + '</button></div></header>';
+  return '<header><div class="brand"><h1>' + tacoMark() + 'Taco Timeline</h1>' +
+    '<button class="hist" data-a="openHistory" aria-label="History">' + svg('history', 20, '#4A4740') + '</button></div>' +
+    '<div class="filters" role="group" aria-label="Filter by meal">' + chips + '</div></header>';
 }
 function stack() {
   const d = S.data;
@@ -392,13 +405,20 @@ function stack() {
 function list() {
   const seen = {};
   return S.data.days.map((day) => {
-    const slots = day.slots.filter((s) => {
-      if (s.away) { if (seen[s.id]) return false; seen[s.id] = true; return true; } // a trip shows once, as one card
-      return S.filter === 'ALL' || S.filter === s.type;
-    });
+    const slots = day.slots.filter((s) => S.filter === 'ALL' || S.filter === s.type);
     if (!slots.length) return '';
-    return '<section class="day"><h2>' + esc(day.title) + ' <span>' + esc(day.sub) + '</span></h2>' + slots.map(card).join('') + '</section>';
+    // A small trip header sits above the first visible slot of each trip.
+    const html = slots.map((s) => {
+      let head = '';
+      if (s.trip && !seen[s.trip.id]) { seen[s.trip.id] = true; head = tripHead(s.trip); }
+      return head + card(s);
+    }).join('');
+    return '<section class="day"><h2>' + esc(day.title) + ' <span>' + esc(day.sub) + '</span></h2>' + html + '</section>';
   }).join('');
+}
+function tripHead(tr) {
+  return '<div class="triphead">' + svg('plane', 16, '#3D4B5C') + '<div class="grow"><span class="tn">' + esc(tr.name) + '</span><span class="tr">' + esc(tr.range) + '</span></div>' +
+    '<button data-a="openMenu" data-id="' + tr.id + '" aria-label="More for away block">' + svg('more', 18, '#4A4740') + '</button></div>';
 }
 function card(s) {
   const ref = 'data-date="' + s.date + '" data-type="' + s.type + '"';
@@ -407,8 +427,8 @@ function card(s) {
       badge(s.type, true) + '<span class="grow">Nothing planned</span>' + svg('plus', 18, '#4A4740', 2.2) + '</button>';
   }
   if (s.away) {
-    return '<div class="card away"><span class="badge">' + svg('plane', 20, '#3D4B5C') + '</span><div class="grow"><span class="name">' + esc(s.name) + '</span><span class="status">' + esc(s.range) + '</span></div>' +
-      '<div class="tools"><button data-a="openMenu" data-id="' + s.id + '" aria-label="More for away block">' + svg('more', 18, '#4A4740') + '</button></div></div>';
+    return '<button class="card away" data-a="fill" ' + ref + ' aria-label="Away for ' + esc(slotName(s.date, s.type)) + '. Plan something anyway">' +
+      '<span class="badge">' + svg(s.type, 20, T[s.type].ink, 1.9) + '</span><span class="grow aw">' + svg('plane', 16, '#3D4B5C') + 'Away</span>' + svg('plus', 18, '#3D4B5C', 2.2) + '</button>';
   }
   const look = s.kind === 'meal' ? s.type : s.kind;
   if (s.eaten) {
@@ -559,8 +579,9 @@ function menuSubject() {
     return o ? { id: o.id, isMeal: true, name: o.name, baseName: o.baseName, type: o.type, leftover: o.leftover, cookedDate: o.cookedDate, top: true } : null;
   }
   const s = findSlot(m.id);
+  const inTrip = allSlots().find((x) => x.trip && x.trip.id === m.id);
+  if (inTrip && (!s || s.away)) return { id: m.id, isMeal: false, away: inTrip.trip, name: inTrip.trip.name };
   if (!s) return null;
-  if (s.away) return { id: s.id, isMeal: false, away: s, name: s.name };
   return { id: s.id, isMeal: s.kind === 'meal', kind: s.kind, name: s.kind === 'meal' ? s.name : T[s.kind].name + (s.name !== T[s.kind].name ? ': ' + s.name : ''),
     baseName: s.baseName, type: s.type, leftover: s.leftover, cookedDate: s.cookedDate, date: s.date };
 }
@@ -600,9 +621,9 @@ function menuSheet() {
       (sub.away ? '<button class="menurow" data-a="editAway">' + svg('pencil', 20, '#4A4740') + 'Change dates or note</button>' : '') +
       (sub.isMeal ? '<button class="menurow" data-a="openEdit">' + svg('pencil', 20, '#4A4740') + 'Edit meal</button>' : '') +
       (!sub.top && !sub.away ? '<button class="menurow" data-a="menuMove">' + svg('postpone', 20, '#4A4740') + 'Move to another day</button>' : '') +
-      '<button class="dangerlink" data-a="askDelete">' + svg('trash', 16, '#B42318', 2.2) + (sub.away ? 'Remove away block' : sub.isMeal ? 'Delete meal' : 'Delete ' + flagWords(sub)) + '</button></div>';
+      '<button class="dangerlink" data-a="askDelete">' + svg('trash', 16, '#fff', 2.2) + (sub.away ? 'Remove away block' : sub.isMeal ? 'Delete meal' : 'Delete ' + flagWords(sub)) + '</button></div>';
   } else {
-    const what = sub.isMeal ? sub.name : 'this ' + flagWords(sub);
+    const what = sub.away ? '' : sub.isMeal ? sub.name : 'this ' + flagWords(sub);
     body = '<div role="alert" style="display:flex;flex-direction:column;gap:10px"><p class="meal" style="line-height:1.45">' +
       (sub.away ? 'Remove this away block? Planned meals go back into those slots.' : 'Delete ' + esc(what) + ' for good? It won\'t go to History, and this can\'t be undone.') + '</p><div class="row"><button class="plainbtn" data-a="keepIt">Keep it</button>' +
       '<button class="dangerbtn" data-a="confirmDelete">Delete</button></div></div>';
@@ -631,14 +652,12 @@ function awaySheet() {
   }).join('');
   let n = 0;
   S.data.pickDays.forEach((p) => TYPES.forEach((t) => { const k = key(p.date, t); if (k >= fromKey && k <= key(a.toDate, a.toType)) n++; }));
-  const los = allSlots().filter((x) => x.leftover && !x.eaten && key(x.date, x.type) >= fromKey && key(x.date, x.type) <= key(a.toDate, a.toType));
   return '<div class="scrim" data-a="closeAway"><div class="sheet" role="dialog" aria-modal="true" aria-label="Going away">' +
     '<div class="grab" aria-hidden="true"></div><h2>' + (a.id ? 'Edit away block' : 'Going away') + '</h2>' +
     '<div style="display:flex;flex-direction:column;gap:6px"><span class="label">First meal away</span><div class="days" role="group" aria-label="First day away">' + dayRow('from') + '</div><div class="row">' + typeRow('from') + '</div></div>' +
     '<div style="display:flex;flex-direction:column;gap:6px"><span class="label">Last meal away</span><div class="days" role="group" aria-label="Last day away">' + dayRow('to') + '</div><div class="row">' + typeRow('to') + '</div></div>' +
     '<input class="field" type="text" data-field="awayNote" value="' + esc(a.note || '') + '" placeholder="Note, e.g. Margaret River" aria-label="Note" autocomplete="off">' +
-    '<p class="meal" style="margin:0;font-size:13px">' + n + ' meal' + (n === 1 ? '' : 's') + ' blocked out. Planned meals wait until you\'re back.</p>' +
-    (los.length ? '<span class="push amber" role="note">' + esc(los.map((x) => x.name).join(', ')) + (los.length === 1 ? ' is' : ' are') + ' planned in this time and will wait too</span>' : '') +
+    '<p class="meal" style="margin:0;font-size:13px">' + n + ' meal' + (n === 1 ? '' : 's') + ' in this trip. The queue skips them, so your planned meals wait until you\'re back. You can still plan meals in them.</p>' +
     '<button class="primarybtn" style="background:#3D4B5C" data-a="saveAway">' + (a.id ? 'Save changes' : 'Block out ' + esc(slotName(a.fromDate, a.fromType)) + ' to ' + esc(slotName(a.toDate, a.toType))) + '</button>' +
     '<button class="textbtn" data-a="closeAway">Cancel</button></div></div>';
 }
