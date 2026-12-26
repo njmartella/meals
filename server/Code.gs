@@ -347,6 +347,7 @@ const ACTIONS = {
 
   /** {id, date, type, target} — eaten now, and the rest saved as leftovers */
   eatenLeftovers(items, a, now) {
+    if (get_(items, a.id).kind !== 'meal') throw new Error('Only meals can have leftovers.');
     const r = eatNow_(items, a, now);
     const it = r.item;
     const lo = newItem_({ name: it.name, type: it.type, kind: 'meal' });
@@ -394,7 +395,8 @@ const ACTIONS = {
   /** {id} — puts an eaten or composted meal back where it was */
   restore(items, a, now) {
     const it = get_(items, a.id);
-    if (it.kind !== 'meal') throw new Error('Only meals can be put back.');
+    // Takeaway and eating-out nights can only be put back when they were ticked off early (their slot hasn't passed).
+    if (it.kind === 'AWAY' || (it.kind !== 'meal' && !it.early)) throw new Error('Only meals can be put back.');
     if (it.status !== 'done' && it.status !== 'composted') return;
     const early = String(it.early || '');
     if (early.indexOf('C|') === 0) {
@@ -439,7 +441,7 @@ const ACTIONS = {
 /** Marks the meal in an open slot as eaten now; it stays in that slot. */
 function eatNow_(items, a, now) {
   const it = get_(items, a.id);
-  if (it.kind !== 'meal' || it.status !== 'queued') throw new Error('That meal can\'t be marked as eaten.');
+  if (it.kind === 'AWAY' || it.status !== 'queued') throw new Error('That meal can\'t be marked as eaten.');
   if (TYPES.indexOf(a.type) < 0 || !a.date || closed_(a.date, a.type, now)) throw new Error('That slot has already passed. Check it off from the top card instead.');
   if (a.date > now.date) throw new Error('Only today\'s meals can be marked as eaten. Use Cooked early instead.');
   const before = JSON.parse(JSON.stringify(it));
@@ -526,7 +528,7 @@ function reconcile_(items, now) {
 function heldKey_(items, now) {
   const held = {};
   items.forEach((i) => {
-    if (i.status === 'done' && i.kind === 'meal' && i.early && i.pinDate && !closed_(i.pinDate, i.type, now)) held[i.pinDate + '|' + i.type] = i;
+    if (i.status === 'done' && i.kind !== 'AWAY' && i.early && i.pinDate && !closed_(i.pinDate, i.type, now)) held[i.pinDate + '|' + i.type] = i;
   });
   return held;
 }
@@ -561,7 +563,7 @@ function freeze_(items, now) {
     const here = items.filter((i) => i.status === 'queued' && i.pinDate === d && i.type === t && i.kind !== 'AWAY');
     const flags = here.filter((i) => i.kind !== 'meal');
     const meals = here.filter((i) => i.kind === 'meal').sort(byPos_);
-    const eatenHere = items.some((i) => i.status === 'done' && i.kind === 'meal' && i.early && i.pinDate === d && i.type === t);
+    const eatenHere = items.some((i) => i.status === 'done' && i.kind !== 'AWAY' && i.early && i.pinDate === d && i.type === t);
     flags.forEach((f) => { f.status = 'done'; f.eatenDate = d; touch_(f); changed = true; });
     if (!meals.length && !flags.length && !eatenHere && !awayHere) {
       const q = queue_(items, t);
@@ -762,7 +764,7 @@ function state_(items, now) {
         name: i.kind === 'meal' ? display_(i) : FLAG_NAME[i.kind] + (i.note ? ': ' + i.note : ''),
         status: i.status === 'composted' ? 'Composted' : i.kind !== 'meal' ? 'Logged' :
           String(i.early || '').indexOf('C|') === 0 ? 'Cooked early' : i.early ? 'Eaten' : 'Done',
-        canRestore: i.kind === 'meal', updated: i.updated,
+        canRestore: i.kind === 'meal' || (!!i.early && !closed_(i.pinDate, i.type, now)), updated: i.updated,
       };
     })
     .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : TYPES.indexOf(b.type) - TYPES.indexOf(a.type)));

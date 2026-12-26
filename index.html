@@ -594,7 +594,7 @@ function menuSheet() {
   const sub = menuSubject();
   if (!sub) return '';
   const d = S.data;
-  const canEat = sub.isMeal && !sub.top && sub.date <= d.today;
+  const canEat = !sub.away && !sub.top && sub.date <= d.today; // meals, takeaway and eating-out alike
   const canPlanLo = sub.isMeal && !sub.top && !sub.leftover;
   const canCook = sub.isMeal && !sub.top && sub.date > d.today && todayOpen().length > 0;
   let body = '';
@@ -614,8 +614,8 @@ function menuSheet() {
       '<button class="textbtn" style="align-self:flex-start" data-a="cookBack">‹ Back</button></div>';
   } else if (!S.confirm) {
     body = '<div style="display:flex;flex-direction:column;gap:8px">' +
-      (canEat ? '<button class="menurow" data-a="eaten" style="background:#1C1B19;border-color:#1C1B19;color:#fff">' + svg('done', 20, '#fff', 2.6) + 'Eaten</button>' +
-        '<button class="menurow" data-a="eatenLo">' + svg('leftovers', 20, '#4A4740') + 'Eaten, with leftovers</button>' : '') +
+      (canEat ? '<button class="menurow" data-a="eaten" style="background:#1C1B19;border-color:#1C1B19;color:#fff">' + svg('done', 20, '#fff', 2.6) + 'Eaten</button>' : '') +
+      (canEat && sub.isMeal ? '<button class="menurow" data-a="eatenLo">' + svg('leftovers', 20, '#4A4740') + 'Eaten, with leftovers</button>' : '') +
       (canCook ? '<button class="menurow" data-a="openCook">' + svg('pot', 20, '#4A4740') + 'Cooked early</button>' : '') +
       (canPlanLo ? '<button class="menurow" data-a="planLo">' + svg('leftovers', 20, '#4A4740') + 'Plan leftovers</button>' : '') +
       (sub.away ? '<button class="menurow" data-a="editAway">' + svg('pencil', 20, '#4A4740') + 'Change dates or note</button>' : '') +
