@@ -56,6 +56,9 @@
   .tools .grip { touch-action: none; cursor: grab; width: 36px; height: 44px; margin: -6px -4px -6px 0; display: flex; align-items: center; justify-content: center; }
   body.dragging, body.dragging * { cursor: grabbing !important; }
   .card.dragsrc { opacity: .35; }
+  .card.pending { animation: pending 0.9s ease-in-out infinite alternate; border-style: dashed; }
+  @keyframes pending { from { opacity: 1; } to { opacity: .5; } }
+  @media (prefers-reduced-motion: reduce) { .card.pending { animation: none; opacity: .6; } }
   .card.dropon { outline: 2px solid #1C1B19; outline-offset: 2px; }
   .card.ghost { position: fixed; z-index: 60; pointer-events: none; margin: 0; box-shadow: 0 10px 28px rgba(28,27,25,.22); transform: scale(1.03); }
   body.dragging { -webkit-user-select: none; user-select: none; }
@@ -275,6 +278,44 @@ function optimistic(action, a, d) {
   if (['done', 'compost', 'postpone', 'leftovers'].indexOf(action) >= 0 && top && top.id === a.id) {
     d.overdue.shift();
     d.undoText = top.name + (action === 'done' ? ' marked done.' : action === 'compost' ? ' composted.' : ' saved.');
+  } else if (action === 'drop') {
+    // Same ripple as the server: the meal takes the slot, later meals of that type bump down to the first gap.
+    const lane = [];
+    d.days.forEach((day) => day.slots.forEach((x) => { if (x.type === a.type) lane.push(x); }));
+    const ti = lane.findIndex((x) => x.date === a.date);
+    const src = slotOf(a.id);
+    if (ti < 0 || !src) return;
+    const KEEP = ['date', 'type', 'slotLabel', 'trip'];
+    const take = (x) => { const c = {}; Object.keys(x).forEach((k) => { if (KEEP.indexOf(k) < 0) c[k] = x[k]; }); return c; };
+    const wipe = (x) => {
+      Object.keys(x).forEach((k) => { if (KEEP.indexOf(k) < 0) delete x[k]; });
+      if (x.trip) Object.assign(x, { away: true, id: x.trip.id, kind: 'AWAY' }); else x.empty = true;
+    };
+    const isMeal = (x) => !x.empty && !x.away && !x.eaten && x.kind === 'meal';
+    const occ = lane.map((x) => (isMeal(x) ? take(x) : null));
+    const wall = lane.map((x, i) => i !== ti && !!(x.eaten || x.away || (!x.empty && x.kind !== 'meal')));
+    const moving = take(src);
+    const from = lane.indexOf(src);
+    if (from >= 0) occ[from] = null; else wipe(src);
+    let carry = moving;
+    for (let i = ti; i < lane.length && carry; i++) {
+      if (wall[i]) continue;
+      const prev = occ[i];
+      occ[i] = carry;
+      carry = prev;
+    }
+    lane.forEach((x, i) => {
+      if (wall[i]) return;
+      const c = occ[i];
+      const was = isMeal(x) ? x.id : null;
+      if (c) {
+        if (was === c.id) return;
+        wipe(x);
+        delete x.empty; delete x.away;
+        Object.assign(x, c, { pending: true, movable: false });
+      } else if (was) wipe(x);
+    });
+    d.undoText = moving.name + ' moved to ' + slotName(a.date, a.type) + '.';
   } else if (action === 'eaten' || action === 'eatenLeftovers') {
     const s = slotOf(a.id);
     if (s) { s.eaten = true; s.status = 'Eaten'; s.risky = false; s.movable = false; d.undoText = s.name + ' marked as eaten.'; }
@@ -449,7 +490,7 @@ function card(s) {
   if (s.kind === 'meal') tools += '<span class="grip" role="img" aria-label="Drag to move ' + esc(s.name) + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="#6B675F" aria-hidden="true">' + PATHS.grip + '</svg></span>';
   // Meals can be dragged (press and hold); takeaway and eating-out bookings stay put and can't be dropped on.
   const drag = s.kind === 'meal' ? ' data-drag data-id="' + s.id + '"' : ' data-nodrop';
-  return '<div class="card"' + drag + ' ' + ref + '>' + badge(look) + '<div class="grow"><span class="name">' + esc(s.name) + '</span>' +
+  return '<div class="card' + (s.pending ? ' pending' : '') + '"' + drag + ' ' + ref + '>' + badge(look) + '<div class="grow"><span class="name">' + esc(s.name) + '</span>' +
     (s.status ? '<span class="status' + (s.risky ? ' risky' : '') + '">' + esc(s.status) + '</span>' : '') +
     '</div><div class="tools">' + tools + '</div></div>';
 }
