@@ -1,0 +1,51 @@
+# Sends server/ to Google Apps Script and updates the existing web app deployment,
+# so its address stays the same. Runs when anything in server/ changes on main,
+# or by hand from the Actions tab (Run workflow).
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - '.clasp.json'
+      - '.github/workflows/deploy-apps-script.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: apps-script
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      # The web app's deployment ID: the long part of its /macros/s/…/exec address.
+      DEPLOYMENT_ID: AKfycbx7RhRWgXn5qzwxx0pZwR-6u3ta4vhtL0kuOsakHCfTvaieacM_BIJp7HCg3PiL1rcNTA
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install clasp
+        run: npm install -g @google/clasp@2.4.2
+
+      - name: Sign in to Google
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then
+            echo "::error::The CLASPRC_JSON secret is missing. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+
+      - name: Upload the code
+        run: clasp push --force
+
+      - name: Update the web app
+        run: |
+          MSG="$(git log -1 --format=%s | cut -c1-80)"
+          clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "${GITHUB_SHA::7} $MSG"
