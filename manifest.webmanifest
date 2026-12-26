@@ -1,6 +1,6 @@
 {
-  "name": "Meals",
-  "short_name": "Meals",
+  "name": "Taco Timeline",
+  "short_name": "Tacos",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
