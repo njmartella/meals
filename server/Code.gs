@@ -145,7 +145,7 @@ function api(action, args) {
     if (action && action !== 'get') {
       if (!ACTIONS[action]) throw new Error('Unknown action: ' + action);
       // Undo only covers the last check-off, so other changes clear it.
-      if (['done', 'compost', 'postpone', 'leftovers', 'undo', 'eaten', 'eatenLeftovers', 'cookedEarly'].indexOf(action) < 0) {
+      if (['done', 'compost', 'postpone', 'leftovers', 'undo', 'eaten', 'eatenLeftovers', 'cookedEarly', 'drop'].indexOf(action) < 0) {
         PropertiesService.getScriptProperties().deleteProperty('UNDO');
       }
       ACTIONS[action](items, args, now);
@@ -253,6 +253,44 @@ const ACTIONS = {
   },
 
   /** {id, dir: -1|1} — swap with the neighbouring meal in the same queue */
+  /**
+   * {id, date, type} — drag and drop. The meal takes that slot (and that meal type). The meal already
+   * there moves down to the next slot of that type, and so on, until a free slot absorbs the ripple.
+   * Takeaway and eating-out bookings, ticked-off meals and trip slots stay put; bumped meals skip them.
+   */
+  drop(items, a, now) {
+    const it = get_(items, a.id);
+    if (it.kind !== 'meal' || it.status !== 'queued') throw new Error('That meal can\'t be moved.');
+    if (TYPES.indexOf(a.type) < 0 || !a.date) throw new Error('No slot chosen.');
+    const t = a.type;
+    const lane = plan_(items, now, CONFIG.PICK_DAYS).slots.filter((s) => s.type === t);
+    const ti = lane.findIndex((s) => s.date === a.date);
+    if (ti < 0) throw new Error('That slot has already passed.');
+    const target = lane[ti];
+    if (target.held) throw new Error('That meal has already been eaten.');
+    if (target.item && !target.away && target.item.kind !== 'meal') throw new Error('There\'s a ' + FLAG_NAME[target.item.kind].toLowerCase() + ' booked there. Remove it first.');
+    if (target.item && target.item.id === it.id) return;
+    const isMeal = (s) => !!s.item && !s.away && !s.held && s.item.kind === 'meal';
+    const occ = lane.map((s) => (isMeal(s) ? s.item : null));
+    const wall = lane.map((s, i) => i !== ti && (s.held || s.away || (!!s.item && s.item.kind !== 'meal')));
+    const from = occ.findIndex((x) => x && x.id === it.id);
+    if (from >= 0) occ[from] = null;
+    let carry = it;
+    for (let i = ti; i < lane.length && carry; i++) {
+      if (wall[i]) continue;
+      const prev = occ[i];
+      occ[i] = carry;
+      carry = prev;
+    }
+    // Fix every meal in this lane to where it now sits, so what you see is what's saved.
+    const change = [];
+    occ.forEach((m, i) => { if (m && (m.pinDate !== lane[i].date || m.type !== t)) change.push([m, lane[i].date]); });
+    const touched = change.map((c) => c[0]).concat(carry ? [carry] : []);
+    snapshot_(touched.filter((x, i) => touched.indexOf(x) === i), [], display_(it) + ' moved to ' + slotLabel_(a.date, t) + '.');
+    change.forEach((c) => { c[0].pinDate = c[1]; c[0].type = t; c[0].from = ''; touch_(c[0]); });
+    if (carry) { carry.pinDate = ''; carry.type = t; carry.pos = maxPos_(items, t) + 1; touch_(carry); } // ran off the end of the plan
+  },
+
   reorder(items, a) {
     const it = get_(items, a.id);
     const q = queue_(items, it.type);

@@ -52,6 +52,11 @@
   .day h2 { margin: 4px 0 2px; font-family: 'Space Grotesk', sans-serif; font-size: 16px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
   .day h2 span { font-family: Inter, sans-serif; font-size: 13px; font-weight: 500; color: #6B675F; }
   .card { border-radius: 14px; padding: 8px 6px 8px 10px; min-height: 52px; display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #E4E0D8; }
+  .card[data-drag] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .card.dragsrc { opacity: .35; }
+  .card.dropon { outline: 2px solid #1C1B19; outline-offset: 2px; }
+  .card.ghost { position: fixed; z-index: 60; pointer-events: none; margin: 0; box-shadow: 0 10px 28px rgba(28,27,25,.22); transform: scale(1.03); }
+  body.dragging { -webkit-user-select: none; user-select: none; }
   .card.empty { width: 100%; text-align: left; font: inherit; padding-right: 12px; background: transparent; border: 1px dashed #B3AEA4; color: #6B675F; }
   .card.empty .badge { opacity: .5; }
   .card.empty span.grow { font-size: 15px; font-weight: 500; }
@@ -59,13 +64,13 @@
   .card.eaten .badge { opacity: .5; }
   .card.eaten .name { color: #4A4740; }
   .tickbtn { width: 40px; height: 40px; flex-shrink: 0; border: none; border-radius: 20px; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
-  .card.away { width: 100%; text-align: left; font: inherit; background: repeating-linear-gradient(135deg, #E6EBF0, #E6EBF0 8px, #EEF2F5 8px, #EEF2F5 16px); border: 1px dashed #B9C4CF; color: #3D4B5C; padding-right: 12px; }
-  .card.away .badge { background: #fff; opacity: .8; }
-  .card.away .aw { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 6px; font-size: 15px; font-weight: 500; }
-  .triphead { display: flex; align-items: center; gap: 8px; padding: 2px 0 0 2px; }
-  .triphead .tn { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .triphead .tr { display: block; font-size: 12px; font-weight: 500; color: #3D4B5C; }
-  .triphead button { width: 34px; height: 34px; border: none; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
+  .card.away { background: repeating-linear-gradient(135deg, #E6EBF0, #E6EBF0 8px, #EEF2F5 8px, #EEF2F5 16px); border: 1px dashed #B9C4CF; color: #3D4B5C; }
+  .card.away .awmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: none; background: transparent; text-align: left; font: inherit; color: inherit; }
+  .card.away .badge { background: #fff; }
+  .card.away .name { font-size: 15px; font-weight: 500; color: #1C1B19; }
+  .card.away .name.head { font-weight: 600; }
+  .card.away .status { color: #3D4B5C; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card.away .tbtn { width: 34px; height: 34px; flex-shrink: 0; border: none; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
   footer .inner.two { display: flex; gap: 8px; }
   .awaybtn { width: 56px; flex-shrink: 0; min-height: 48px; border-radius: 14px; border: 1px solid #CFCAC0; background: transparent; display: flex; align-items: center; justify-content: center; }
   .push { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; background: #ECEAE4; color: #4A4740; border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
@@ -407,19 +412,16 @@ function list() {
   return S.data.days.map((day) => {
     const slots = day.slots.filter((s) => S.filter === 'ALL' || S.filter === s.type);
     if (!slots.length) return '';
-    // A small trip header sits above the first visible slot of each trip.
+    // The trip's details and menu sit in its first empty (away) slot.
     const html = slots.map((s) => {
-      let head = '';
-      if (s.trip && !seen[s.trip.id]) { seen[s.trip.id] = true; head = tripHead(s.trip); }
-      return head + card(s);
+      s.tripHead = !!(s.away && s.trip && !seen[s.trip.id]);
+      if (s.tripHead) seen[s.trip.id] = true;
+      return card(s);
     }).join('');
     return '<section class="day"><h2>' + esc(day.title) + ' <span>' + esc(day.sub) + '</span></h2>' + html + '</section>';
   }).join('');
 }
-function tripHead(tr) {
-  return '<div class="triphead">' + svg('plane', 16, '#3D4B5C') + '<div class="grow"><span class="tn">' + esc(tr.name) + '</span><span class="tr">' + esc(tr.range) + '</span></div>' +
-    '<button data-a="openMenu" data-id="' + tr.id + '" aria-label="More for away block">' + svg('more', 18, '#4A4740') + '</button></div>';
-}
+
 function card(s) {
   const ref = 'data-date="' + s.date + '" data-type="' + s.type + '"';
   if (s.empty) {
@@ -427,20 +429,23 @@ function card(s) {
       badge(s.type, true) + '<span class="grow">Nothing planned</span>' + svg('plus', 18, '#4A4740', 2.2) + '</button>';
   }
   if (s.away) {
-    return '<button class="card away" data-a="fill" ' + ref + ' aria-label="Away for ' + esc(slotName(s.date, s.type)) + '. Plan something anyway">' +
-      '<span class="badge">' + svg(s.type, 20, T[s.type].ink, 1.9) + '</span><span class="grow aw">' + svg('plane', 16, '#3D4B5C') + 'Away</span>' + svg('plus', 18, '#3D4B5C', 2.2) + '</button>';
+    const aria = ' aria-label="Away for ' + esc(slotName(s.date, s.type)) + '. Plan something anyway"';
+    const head = s.tripHead;
+    return '<div class="card away" ' + ref + '><button class="awmain" data-a="fill" ' + ref + aria + '>' +
+      '<span class="badge">' + svg('plane', 20, '#3D4B5C') + '</span><span class="grow"><span class="name' + (head ? ' head' : '') + '">' + esc(head ? s.trip.name : 'Away') + '</span>' +
+      (head ? '<span class="status">' + esc(s.trip.range) + '</span>' : '') + '</span></button>' +
+      (head ? '<button class="tbtn" data-a="openMenu" data-id="' + s.trip.id + '" aria-label="More for away block">' + svg('more', 18, '#4A4740') + '</button>' : '') +
+      '<button class="tbtn" data-a="fill" ' + ref + aria + '>' + svg('plus', 18, '#3D4B5C', 2.2) + '</button></div>';
   }
   const look = s.kind === 'meal' ? s.type : s.kind;
   if (s.eaten) {
-    return '<div class="card eaten">' + badge(look) + '<div class="grow"><span class="name">' + esc(s.name) + '</span><span class="status">Eaten</span></div>' +
+    return '<div class="card eaten" data-nodrop ' + ref + '>' + badge(look) + '<div class="grow"><span class="name">' + esc(s.name) + '</span><span class="status">Eaten</span></div>' +
       '<button class="tickbtn" data-a="unEat" data-id="' + s.id + '" aria-label="' + esc(s.name) + ' eaten. Unmark">' + svg('done', 20, '#4A4740', 2.4) + '</button></div>';
   }
-  let tools = '<button data-a="openMenu" data-id="' + s.id + '" ' + ref + ' aria-label="More for ' + esc(s.name) + '">' + svg('more', 18, '#4A4740') + '</button>';
-  if (s.movable) {
-    tools += '<button data-a="reorder" data-v="-1" data-id="' + s.id + '" aria-label="Move ' + esc(s.name) + ' earlier"' + (s.canUp ? '' : ' disabled') + '>' + svg('up', 18, '#4A4740', 2.2) + '</button>' +
-      '<button data-a="reorder" data-v="1" data-id="' + s.id + '" aria-label="Move ' + esc(s.name) + ' later"' + (s.canDown ? '' : ' disabled') + '>' + svg('down', 18, '#4A4740', 2.2) + '</button>';
-  }
-  return '<div class="card">' + badge(look) + '<div class="grow"><span class="name">' + esc(s.name) + '</span>' +
+  const tools = '<button data-a="openMenu" data-id="' + s.id + '" ' + ref + ' aria-label="More for ' + esc(s.name) + '">' + svg('more', 18, '#4A4740') + '</button>';
+  // Meals can be dragged (press and hold); takeaway and eating-out bookings stay put and can't be dropped on.
+  const drag = s.kind === 'meal' ? ' data-drag data-id="' + s.id + '"' : ' data-nodrop';
+  return '<div class="card"' + drag + ' ' + ref + '>' + badge(look) + '<div class="grow"><span class="name">' + esc(s.name) + '</span>' +
     (s.status ? '<span class="status' + (s.risky ? ' risky' : '') + '">' + esc(s.status) + '</span>' : '') +
     '</div><div class="tools">' + tools + '</div></div>';
 }
@@ -808,7 +813,103 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.getAttribute('data-field')) { e.preventDefault(); act({ editName: 'saveEdit', awayNote: 'saveAway' }[e.target.getAttribute('data-field')] || 'confirmAdd'); }
   if (e.key === 'Escape') { S.sheet = null; S.add = null; S.history = false; S.menu = null; S.confirm = false; S.edit = null; render(); }
 });
+
+/* ---------- Drag and drop ----------
+ * Press and hold a meal (about half a second) to pick it up, then drag it onto any slot.
+ * Dropping inserts it there; the meals after it of that type bump down until a free slot.
+ * Touch events are used (not the browser's own drag), so it works with fingers on iPhone.
+ */
+const DRAG = { timer: null, on: false, id: null, src: null, ghost: null, dx: 0, dy: 0, x: 0, y: 0, x0: 0, y0: 0, target: null, raf: 0, quiet: 0 };
+function dragPoint(e) { const p = e.touches ? e.touches[0] || e.changedTouches[0] : e; return { x: p.clientX, y: p.clientY }; }
+function dragDown(e) {
+  if (DRAG.on || Q.pending || S.sheet || S.menu || S.add || S.edit || S.history || S.away) return;
+  if (e.type === 'mousedown' && e.button !== 0) return;
+  const card = e.target.closest('.card[data-drag]');
+  if (!card || e.target.closest('.tools')) return; // the ⋯ button stays a tap
+  const p = dragPoint(e);
+  DRAG.x0 = p.x; DRAG.y0 = p.y; DRAG.x = p.x; DRAG.y = p.y;
+  clearTimeout(DRAG.timer);
+  DRAG.timer = setTimeout(() => dragBegin(card), 450);
+}
+function dragBegin(card) {
+  DRAG.timer = null;
+  const r = card.getBoundingClientRect();
+  DRAG.on = true;
+  DRAG.id = card.getAttribute('data-id');
+  DRAG.src = card;
+  DRAG.dx = DRAG.x - r.left; DRAG.dy = DRAG.y - r.top;
+  const g = card.cloneNode(true);
+  g.classList.add('ghost');
+  g.style.width = r.width + 'px';
+  g.style.left = r.left + 'px';
+  g.style.top = r.top + 'px';
+  document.body.appendChild(g);
+  DRAG.ghost = g;
+  card.classList.add('dragsrc');
+  document.body.classList.add('dragging');
+  if (navigator.vibrate) navigator.vibrate(12);
+  dragTick();
+}
+function dragMove(e) {
+  const p = dragPoint(e);
+  if (!DRAG.on) {
+    if (DRAG.timer && Math.hypot(p.x - DRAG.x0, p.y - DRAG.y0) > 8) { clearTimeout(DRAG.timer); DRAG.timer = null; } // it's a scroll
+    return;
+  }
+  if (e.cancelable) e.preventDefault(); // stop the page scrolling under the finger
+  DRAG.x = p.x; DRAG.y = p.y;
+  DRAG.ghost.style.left = (p.x - DRAG.dx) + 'px';
+  DRAG.ghost.style.top = (p.y - DRAG.dy) + 'px';
+  dragAim();
+}
+function dragAim() {
+  const el = document.elementFromPoint(DRAG.x, DRAG.y);
+  let t = el && el.closest('main .card[data-date][data-type]');
+  if (t && (t.hasAttribute('data-nodrop') || t === DRAG.src)) t = null;
+  if (t !== DRAG.target) {
+    if (DRAG.target) DRAG.target.classList.remove('dropon');
+    DRAG.target = t;
+    if (t) t.classList.add('dropon');
+  }
+}
+function dragTick() {
+  // Scroll when the finger is near the top or bottom edge.
+  if (!DRAG.on) return;
+  const edge = 90, h = window.innerHeight;
+  let v = 0;
+  if (DRAG.y < edge) v = -Math.ceil((edge - DRAG.y) / 6);
+  else if (DRAG.y > h - edge - 40) v = Math.ceil((DRAG.y - (h - edge - 40)) / 6);
+  if (v) { window.scrollBy(0, v); dragAim(); }
+  DRAG.raf = requestAnimationFrame(dragTick);
+}
+function dragUp() {
+  clearTimeout(DRAG.timer); DRAG.timer = null;
+  if (!DRAG.on) return;
+  const t = DRAG.target, id = DRAG.id;
+  dragEnd();
+  DRAG.quiet = performance.now() + 350; // swallow the tap that ends the drag
+  if (t) call('drop', { id: id, date: t.getAttribute('data-date'), type: t.getAttribute('data-type') });
+}
+function dragEnd() {
+  DRAG.on = false;
+  cancelAnimationFrame(DRAG.raf);
+  if (DRAG.ghost) DRAG.ghost.remove();
+  if (DRAG.src) DRAG.src.classList.remove('dragsrc');
+  if (DRAG.target) DRAG.target.classList.remove('dropon');
+  document.body.classList.remove('dragging');
+  DRAG.ghost = DRAG.src = DRAG.target = null;
+}
+document.addEventListener('touchstart', dragDown, { passive: true });
+document.addEventListener('touchmove', dragMove, { passive: false });
+document.addEventListener('touchend', dragUp);
+document.addEventListener('touchcancel', () => { clearTimeout(DRAG.timer); if (DRAG.on) dragEnd(); });
+document.addEventListener('mousedown', dragDown);
+document.addEventListener('mousemove', dragMove);
+document.addEventListener('mouseup', dragUp);
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('.card[data-drag]')) e.preventDefault(); });
+
 document.addEventListener('click', (e) => {
+  if (performance.now() < DRAG.quiet) { e.preventDefault(); e.stopPropagation(); return; }
   const el = e.target.closest('[data-a]');
   if (!el) return;
   // Taps on the dark backdrop close the sheet, but taps inside the sheet don't.
