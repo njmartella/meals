@@ -53,6 +53,8 @@
   .day h2 span { font-family: Inter, sans-serif; font-size: 13px; font-weight: 500; color: #6B675F; }
   .card { border-radius: 14px; padding: 8px 6px 8px 10px; min-height: 52px; display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #E4E0D8; }
   .card[data-drag] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .tools .grip { touch-action: none; cursor: grab; width: 36px; height: 44px; margin: -6px -4px -6px 0; display: flex; align-items: center; justify-content: center; }
+  body.dragging, body.dragging * { cursor: grabbing !important; }
   .card.dragsrc { opacity: .35; }
   .card.dropon { outline: 2px solid #1C1B19; outline-offset: 2px; }
   .card.ghost { position: fixed; z-index: 60; pointer-events: none; margin: 0; box-shadow: 0 10px 28px rgba(28,27,25,.22); transform: scale(1.03); }
@@ -166,6 +168,7 @@ const PATHS = {
   more: '<circle cx="5.5" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor" stroke="none"/>',
   pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  grip: '<circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/>',
   plane: '<path d="M10.5 13.5L3 11l1.5-1.5 7.5 1L17 5c1-1 2.6-1.3 3.3-.6.7.7.4 2.3-.6 3.3l-5.5 5.5 1 7.5L13.7 22l-2.5-7.5L7 18.5v2.5L5.5 22.5 4 19l-3.5-1.5L2 16h2.5z"/>',
   pot: '<path d="M4 11h16v3a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6v-3zM2 11h2M20 11h2M9 7c0-1.5 1-1.5 1-3M14 7c0-1.5 1-1.5 1-3"/>',
   history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4.5H8M12 7.5V12l3 2"/>',
@@ -442,7 +445,8 @@ function card(s) {
     return '<div class="card eaten" data-nodrop ' + ref + '>' + badge(look) + '<div class="grow"><span class="name">' + esc(s.name) + '</span><span class="status">Eaten</span></div>' +
       '<button class="tickbtn" data-a="unEat" data-id="' + s.id + '" aria-label="' + esc(s.name) + ' eaten. Unmark">' + svg('done', 20, '#4A4740', 2.4) + '</button></div>';
   }
-  const tools = '<button data-a="openMenu" data-id="' + s.id + '" ' + ref + ' aria-label="More for ' + esc(s.name) + '">' + svg('more', 18, '#4A4740') + '</button>';
+  let tools = '<button data-a="openMenu" data-id="' + s.id + '" ' + ref + ' aria-label="More for ' + esc(s.name) + '">' + svg('more', 18, '#4A4740') + '</button>';
+  if (s.kind === 'meal') tools += '<span class="grip" role="img" aria-label="Drag to move ' + esc(s.name) + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="#6B675F" aria-hidden="true">' + PATHS.grip + '</svg></span>';
   // Meals can be dragged (press and hold); takeaway and eating-out bookings stay put and can't be dropped on.
   const drag = s.kind === 'meal' ? ' data-drag data-id="' + s.id + '"' : ' data-nodrop';
   return '<div class="card"' + drag + ' ' + ref + '>' + badge(look) + '<div class="grow"><span class="name">' + esc(s.name) + '</span>' +
@@ -829,7 +833,20 @@ function dragDown(e) {
   const p = dragPoint(e);
   DRAG.x0 = p.x; DRAG.y0 = p.y; DRAG.x = p.x; DRAG.y = p.y;
   clearTimeout(DRAG.timer);
+  if (e.type === 'mousedown') { DRAG.armed = card; return; } // a mouse picks it up as soon as it moves
   DRAG.timer = setTimeout(() => dragBegin(card), 450);
+}
+/** The grip: touching it starts a drag at once. touch-action: none stops Safari scrolling from there. */
+function gripDown(e) {
+  const g = e.target.closest('.grip');
+  if (!g || DRAG.on || Q.pending || e.button > 0) return;
+  const card = g.closest('.card[data-drag]');
+  if (!card) return;
+  e.preventDefault();
+  DRAG.pointer = e.pointerId;
+  try { g.setPointerCapture(e.pointerId); } catch (err) { /* not needed everywhere */ }
+  DRAG.x = e.clientX; DRAG.y = e.clientY;
+  dragBegin(card);
 }
 function dragBegin(card) {
   DRAG.timer = null;
@@ -853,7 +870,8 @@ function dragBegin(card) {
 function dragMove(e) {
   const p = dragPoint(e);
   if (!DRAG.on) {
-    if (DRAG.timer && Math.hypot(p.x - DRAG.x0, p.y - DRAG.y0) > 8) { clearTimeout(DRAG.timer); DRAG.timer = null; } // it's a scroll
+    if (DRAG.armed && Math.hypot(p.x - DRAG.x0, p.y - DRAG.y0) > 4) { const c = DRAG.armed; DRAG.armed = null; DRAG.x = p.x; DRAG.y = p.y; dragBegin(c); return; }
+    if (DRAG.timer && Math.hypot(p.x - DRAG.x0, p.y - DRAG.y0) > 10) { clearTimeout(DRAG.timer); DRAG.timer = null; } // it's a scroll
     return;
   }
   if (e.cancelable) e.preventDefault(); // stop the page scrolling under the finger
@@ -883,7 +901,7 @@ function dragTick() {
   DRAG.raf = requestAnimationFrame(dragTick);
 }
 function dragUp() {
-  clearTimeout(DRAG.timer); DRAG.timer = null;
+  clearTimeout(DRAG.timer); DRAG.timer = null; DRAG.armed = null;
   if (!DRAG.on) return;
   const t = DRAG.target, id = DRAG.id;
   dragEnd();
@@ -903,6 +921,10 @@ document.addEventListener('touchstart', dragDown, { passive: true });
 document.addEventListener('touchmove', dragMove, { passive: false });
 document.addEventListener('touchend', dragUp);
 document.addEventListener('touchcancel', () => { clearTimeout(DRAG.timer); if (DRAG.on) dragEnd(); });
+document.addEventListener('pointerdown', gripDown);
+document.addEventListener('pointermove', (e) => { if (DRAG.on && e.pointerId === DRAG.pointer) dragMove(e); });
+document.addEventListener('pointerup', (e) => { if (e.pointerId === DRAG.pointer) { DRAG.pointer = null; dragUp(); } });
+document.addEventListener('pointercancel', (e) => { if (e.pointerId === DRAG.pointer) { DRAG.pointer = null; if (DRAG.on) dragEnd(); } });
 document.addEventListener('mousedown', dragDown);
 document.addEventListener('mousemove', dragMove);
 document.addEventListener('mouseup', dragUp);
